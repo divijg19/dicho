@@ -113,4 +113,11 @@
 - Add vocab add, list, search, show, remove, save, and unsave commands.
 - Persist vocabulary locally in a versioned JSON file under the XDG data directory.
 
+## v0.4.1: Vocabulary completeness and correctness
+
+- Add vocab edit for meanings, examples, notes, and entry associations while keeping ids stable.
+- Sort vocabulary listing and search output by term and meaning.
+- Show personal vocabulary attached to an entry in the entry detail view.
+- Add vocab clean to remove stale curated entry references.
+
 Version milestones are tracked here until tagging begins at v0.3.x.

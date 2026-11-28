@@ -112,6 +112,10 @@ pub fn matches(item: &VocabItem, query: &str) -> bool {
     fields.iter().any(|field| fold(field).contains(&needle))
 }
 
+pub fn sort_key(item: &VocabItem) -> (String, String) {
+    (fold(&item.term), fold(&item.meaning))
+}
+
 pub fn line(item: &VocabItem) -> String {
     let suffix = if item.saved { "  [saved]" } else { "" };
     format!("{}  {}  {}{}", item.id, item.term, item.meaning, suffix)
