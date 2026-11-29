@@ -37,7 +37,22 @@ fn main() -> Result<()> {
             print_lines(browse::browse_lines(&found));
         }
         Command::Show { id } => {
-            display::print_detail(find_entry(&entries, &id)?);
+            let entry = find_entry(&entries, &id)?;
+            display::print_detail(entry);
+
+            let store = vocab::VocabStore::new(vocab::VocabStore::default_path()?);
+            let linked: Vec<vocab::VocabItem> = store
+                .load()?
+                .into_iter()
+                .filter(|item| item.entry_ids.contains(&entry.id))
+                .collect();
+            if !linked.is_empty() {
+                println!();
+                println!("Personal vocabulary:");
+                let mut sorted: Vec<&vocab::VocabItem> = linked.iter().collect();
+                sorted.sort_by_key(|item| vocab::sort_key(item));
+                print_lines(sorted.into_iter().map(vocab::line));
+            }
         }
         Command::Categories => {
             print_lines(browse::category_lines(&entries));
@@ -176,6 +191,7 @@ fn main() -> Result<()> {
                     if let Some(entry) = entry {
                         shown.retain(|item| item.entry_ids.iter().any(|id| id == &entry));
                     }
+                    shown.sort_by_key(|item| vocab::sort_key(item));
                     if shown.is_empty() {
                         println!("No vocabulary items.");
                     } else {
@@ -183,15 +199,15 @@ fn main() -> Result<()> {
                     }
                 }
                 VocabCommand::Search { query } => {
-                    let found: Vec<String> = items
+                    let mut found: Vec<&vocab::VocabItem> = items
                         .iter()
                         .filter(|item| vocab::matches(item, &query))
-                        .map(vocab::line)
                         .collect();
+                    found.sort_by_key(|item| vocab::sort_key(item));
                     if found.is_empty() {
                         println!("No vocabulary items.");
                     } else {
-                        print_lines(found);
+                        print_lines(found.into_iter().map(vocab::line));
                     }
                 }
                 VocabCommand::Show { id } => {
@@ -200,6 +216,64 @@ fn main() -> Result<()> {
                         .find(|item| item.id == id)
                         .ok_or_else(|| anyhow!("no vocabulary item with id '{id}'"))?;
                     print_lines(vocab::detail_lines(item));
+                }
+                VocabCommand::Edit {
+                    id,
+                    meaning,
+                    example,
+                    notes,
+                    clear_example,
+                    clear_notes,
+                    add_entries,
+                    remove_entries,
+                } => {
+                    for entry_id in &add_entries {
+                        find_entry(&entries, entry_id)?;
+                    }
+                    let position = items
+                        .iter()
+                        .position(|item| item.id == id)
+                        .ok_or_else(|| anyhow!("no vocabulary item with id '{id}'"))?;
+                    if let Some(value) = meaning {
+                        items[position].meaning = value;
+                    }
+                    if let Some(value) = example {
+                        items[position].example = Some(value);
+                    }
+                    if let Some(value) = notes {
+                        items[position].notes = Some(value);
+                    }
+                    if clear_example {
+                        items[position].example = None;
+                    }
+                    if clear_notes {
+                        items[position].notes = None;
+                    }
+                    for entry_id in add_entries {
+                        if !items[position].entry_ids.contains(&entry_id) {
+                            items[position].entry_ids.push(entry_id);
+                        }
+                    }
+                    items[position]
+                        .entry_ids
+                        .retain(|entry_id| !remove_entries.contains(entry_id));
+                    store.save(&items)?;
+                    println!("Updated {id}");
+                }
+                VocabCommand::Clean => {
+                    let before: usize = items.iter().map(|item| item.entry_ids.len()).sum();
+                    for item in &mut items {
+                        item.entry_ids
+                            .retain(|entry_id| entries.iter().any(|entry| entry.id == *entry_id));
+                    }
+                    let after: usize = items.iter().map(|item| item.entry_ids.len()).sum();
+                    let removed = before - after;
+                    if removed == 0 {
+                        println!("No stale references.");
+                    } else {
+                        store.save(&items)?;
+                        println!("Cleaned {removed} stale references.");
+                    }
                 }
                 VocabCommand::Remove { id } => {
                     if let Some(position) = items.iter().position(|item| item.id == id) {

@@ -48,6 +48,34 @@ pub enum VocabCommand {
         /// Stable vocabulary identifier
         id: String,
     },
+    /// Edit a vocabulary item
+    Edit {
+        /// Stable vocabulary identifier
+        id: String,
+        /// Replacement meaning
+        #[arg(long)]
+        meaning: Option<String>,
+        /// Replacement example sentence
+        #[arg(long)]
+        example: Option<String>,
+        /// Replacement personal note
+        #[arg(long)]
+        notes: Option<String>,
+        /// Clear the example sentence
+        #[arg(long)]
+        clear_example: bool,
+        /// Clear the personal note
+        #[arg(long)]
+        clear_notes: bool,
+        /// Curated entry identifier to associate
+        #[arg(long = "add-entry")]
+        add_entries: Vec<String>,
+        /// Curated entry identifier to disassociate
+        #[arg(long = "remove-entry")]
+        remove_entries: Vec<String>,
+    },
+    /// Remove stale curated entry references
+    Clean,
     /// Remove a vocabulary item
     Remove {
         /// Stable vocabulary identifier
