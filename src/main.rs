@@ -2,6 +2,7 @@ mod browse;
 mod cli;
 mod content;
 mod daily;
+mod daily_state;
 mod display;
 mod filter;
 mod history;
@@ -18,11 +19,33 @@ use crate::content::Entry;
 
 fn main() -> Result<()> {
     let cli = Cli::parse();
-    let entries = content::load()?;
+    let is_root = cli.command.is_none();
+    let entries = match &cli.source {
+        Some(path) => content::load_from(path)?,
+        None => content::load()?,
+    };
     let command = cli.command.unwrap_or(Command::Daily);
 
     match command {
-        Command::Daily | Command::Repeat => {
+        Command::Daily => {
+            let date = daily::today()?;
+            let entry = daily::daily(&entries, &date);
+            display::print_entry(entry, "Daily Spanish");
+            history::record_daily_if_new(&date, &entry.id)?;
+
+            if is_root {
+                let mut rotation = daily_state::Rotation::load()?;
+                let count = rotation.advance(&date)?;
+                if count > 1 {
+                    let secondary = daily::rotating(&entries, &date, count);
+                    if secondary.id != entry.id {
+                        println!();
+                        display::print_entry(secondary, "Also worth reading");
+                    }
+                }
+            }
+        }
+        Command::Repeat => {
             let date = daily::today()?;
             let entry = daily::daily(&entries, &date);
             display::print_entry(entry, "Daily Spanish");

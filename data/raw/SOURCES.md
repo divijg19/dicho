@@ -18,3 +18,17 @@ Entries refran-021 through refran-040 were checked against the digitized text of
 ## Earlier entries
 
 Entries refran-001 through refran-020 are traditional anonymous refranes and sayings recorded without a specific collection citation. Their translations are drafts. A collection citation for these entries is still needed.
+
+## Literary source
+
+- Work: *El ingenioso hidalgo don Quijote de la Mancha*, first part
+- Author: Miguel de Cervantes Saavedra, 1547 to 1616
+- Edition: Madrid, 1605
+- Status: public domain by author death date
+- Entries: `lit-001` and `lit-002` quote the opening sentence and its immediate continuation
+
+The English translations are our own drafts and are not taken from an edition. No modern translation is reproduced.
+
+## Original learning material
+
+Entries `expr-001`, `expr-002`, `use-001`, `use-002`, `grade-001`, and `grade-002` are original sentences written for `dicho`. They carry no external attribution. Their translations are drafts.

@@ -1,4 +1,6 @@
 use std::collections::HashSet;
+use std::fs;
+use std::path::Path;
 
 use anyhow::{Context, Result, anyhow, bail};
 use serde::Deserialize;
@@ -10,6 +12,11 @@ const RAW_ENTRIES: &str = include_str!("../data/curated/entries.jsonl");
 pub enum Category {
     Proverb,
     Saying,
+    Expression,
+    LiteraryQuote,
+    LiteraryExcerpt,
+    UsefulSentence,
+    GradedMaterial,
 }
 
 impl Category {
@@ -17,6 +24,11 @@ impl Category {
         match self {
             Self::Proverb => "proverb",
             Self::Saying => "saying",
+            Self::Expression => "expression",
+            Self::LiteraryQuote => "literary_quote",
+            Self::LiteraryExcerpt => "literary_excerpt",
+            Self::UsefulSentence => "useful_sentence",
+            Self::GradedMaterial => "graded_material",
         }
     }
 
@@ -24,6 +36,11 @@ impl Category {
         match value {
             "proverb" => Some(Self::Proverb),
             "saying" => Some(Self::Saying),
+            "expression" => Some(Self::Expression),
+            "literary_quote" => Some(Self::LiteraryQuote),
+            "literary_excerpt" => Some(Self::LiteraryExcerpt),
+            "useful_sentence" => Some(Self::UsefulSentence),
+            "graded_material" => Some(Self::GradedMaterial),
             _ => None,
         }
     }
@@ -67,6 +84,13 @@ pub struct Entry {
 /// reordered.
 pub fn load() -> Result<Vec<Entry>> {
     parse(RAW_ENTRIES)
+}
+
+/// Load a curated collection from a file supplied as a content source.
+pub fn load_from(path: &Path) -> Result<Vec<Entry>> {
+    let text = fs::read_to_string(path)
+        .with_context(|| format!("cannot read content source {}", path.display()))?;
+    parse(&text)
 }
 
 fn parse(raw: &str) -> Result<Vec<Entry>> {
@@ -150,7 +174,7 @@ mod tests {
     #[test]
     fn collection_is_well_formed() {
         let entries = load().expect("embedded collection should parse");
-        assert_eq!(entries.len(), 40);
+        assert_eq!(entries.len(), 48);
     }
 
     #[test]

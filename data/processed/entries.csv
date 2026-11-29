@@ -1,4 +1,10 @@
 id,es,en,category,author,source,license,translation_status,difficulty
+expr-001,No te preocupes.,Don't worry.,expression,,Original learning material for dicho,Original learning material,draft,0.2
+expr-002,¡Qué bien!,How nice!,expression,,Original learning material for dicho,Original learning material,draft,0.15
+grade-001,Hoy hace mucho sol.,Today it is very sunny.,graded_material,,Original learning material for dicho,Original learning material,draft,0.15
+grade-002,Mi hermano lee un libro.,My brother reads a book.,graded_material,,Original learning material for dicho,Original learning material,draft,0.2
+lit-001,"En un lugar de la Mancha, de cuyo nombre no quiero acordarme.","In a place in La Mancha, whose name I do not wish to recall.",literary_quote,,"Miguel de Cervantes, Don Quijote, 1605",Public domain,draft,0.55
+lit-002,"En un lugar de la Mancha, de cuyo nombre no quiero acordarme, no ha mucho tiempo que vivía un hidalgo de los de lanza en astillero.","In a place in La Mancha, whose name I do not wish to recall, not long ago there lived a gentleman with his lance in the rack.",literary_excerpt,,"Miguel de Cervantes, Don Quijote, 1605",Public domain,draft,0.7
 refran-001,Más vale tarde que nunca.,Better late than never.,proverb,,"Traditional Spanish refrán, anonymous",Public domain,draft,0.15
 refran-002,"Ojos que no ven, corazón que no siente.","Out of sight, out of mind.",proverb,,"Traditional Spanish refrán, anonymous",Public domain,draft,0.3
 refran-003,Del dicho al hecho hay mucho trecho.,There is a long way between saying and doing.,proverb,,"Traditional Spanish refrán, anonymous",Public domain,draft,0.45
@@ -39,3 +45,5 @@ refran-037,No hay peor ciego que el que no quiere ver.,There is no worse blind p
 refran-038,"Comida hecha, compañía deshecha.","Once the meal is done, the guests depart.",proverb,,"Sbarbi y Osuna, Diccionario de refranes (1922); traditional refrán, anonymous",Public domain,draft,0.4
 refran-039,"Quien abrojos siembra, espinas coge.",Whoever sows thorns gathers prickles.,proverb,,"Sbarbi y Osuna, Diccionario de refranes (1922); traditional refrán, anonymous",Public domain,draft,0.55
 refran-040,"Aceituna, una es oro, dos plata, y la tercera, mata.","One olive is gold, two are silver, and the third kills you.",proverb,,"Sbarbi y Osuna, Diccionario de refranes (1922); traditional refrán, anonymous",Public domain,draft,0.45
+use-001,"¿Puedes hablar más despacio, por favor?","Could you speak more slowly, please?",useful_sentence,,Original learning material for dicho,Original learning material,draft,0.35
+use-002,Me gustaría practicar español.,I would like to practise Spanish.,useful_sentence,,Original learning material for dicho,Original learning material,draft,0.3

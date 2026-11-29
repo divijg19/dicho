@@ -38,15 +38,15 @@ fn root_command_shows_a_daily_entry() {
 
 #[test]
 fn daily_selection_is_stable_across_runs() {
-    let first = dicho().output().expect("command should run");
-    let second = dicho().output().expect("command should run");
+    let first = dicho().arg("daily").output().expect("command should run");
+    let second = dicho().arg("daily").output().expect("command should run");
     assert!(first.status.success());
     assert_eq!(first.stdout, second.stdout);
 }
 
 #[test]
 fn repeat_shows_todays_entry() {
-    let daily = dicho().output().expect("command should run");
+    let daily = dicho().arg("daily").output().expect("command should run");
     let repeat = dicho().arg("repeat").output().expect("command should run");
     assert!(repeat.status.success());
     assert_eq!(daily.stdout, repeat.stdout);
@@ -90,7 +90,7 @@ fn version_flag_reports_package_version() {
         .arg("--version")
         .assert()
         .success()
-        .stdout(predicate::str::contains("dicho 0.4.1"));
+        .stdout(predicate::str::contains("dicho 0.4.2"));
 }
 
 #[test]
@@ -112,7 +112,8 @@ fn browse_lists_all_entries() {
     let output = dicho().arg("browse").output().expect("command should run");
     assert!(output.status.success());
     let text = String::from_utf8_lossy(&output.stdout);
-    assert_eq!(text.lines().count(), 40);
+    assert_eq!(text.lines().count(), 48);
+    assert!(text.contains("expr-001  "));
     assert!(text.contains("refran-001  "));
     assert!(text.contains("refran-040  "));
 }
@@ -233,7 +234,7 @@ fn browse_filters_by_difficulty() {
         .expect("command should run");
     assert!(output.status.success());
     let text = String::from_utf8_lossy(&output.stdout);
-    assert_eq!(text.lines().count(), 1);
+    assert_eq!(text.lines().count(), 3);
     assert!(text.contains("refran-039"));
 }
 
@@ -814,5 +815,47 @@ fn vocab_clean_removes_stale_references() {
         .output()
         .expect("command should run");
     assert!(String::from_utf8_lossy(&filtered.stdout).contains("No vocabulary items."));
+    fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn root_adds_secondary_entry_on_repeated_invocation() {
+    let dir = temp_data_dir("hybrid-root");
+    let first = dicho()
+        .env("DICHO_DATA_DIR", &dir)
+        .output()
+        .expect("command should run");
+    assert!(first.status.success());
+    assert!(!String::from_utf8_lossy(&first.stdout).contains("Also worth reading"));
+
+    let second = dicho()
+        .env("DICHO_DATA_DIR", &dir)
+        .output()
+        .expect("command should run");
+    assert!(second.status.success());
+    assert!(String::from_utf8_lossy(&second.stdout).contains("Also worth reading"));
+
+    let history = dicho()
+        .env("DICHO_DATA_DIR", &dir)
+        .arg("history")
+        .output()
+        .expect("command should run");
+    assert_eq!(String::from_utf8_lossy(&history.stdout).lines().count(), 1);
+    fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn external_content_source_is_used() {
+    let dir = temp_data_dir("source");
+    let path = dir.join("custom.jsonl");
+    let entry = r#"{"id":"custom-001","es":"Custom phrase.","en":"Custom translation.","category":"useful_sentence","source":"Test source (2026)","license":"Public domain","translation_status":"draft","vocabulary":[{"term":"phrase","meaning":"phrase"}]}"#;
+    fs::write(&path, format!("{entry}\n")).expect("source should be written");
+
+    let output = dicho()
+        .args(["--source", path.to_str().expect("path"), "daily"])
+        .output()
+        .expect("command should run");
+    assert!(output.status.success());
+    assert!(String::from_utf8_lossy(&output.stdout).contains("Custom phrase."));
     fs::remove_dir_all(&dir).ok();
 }

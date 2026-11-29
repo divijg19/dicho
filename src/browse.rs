@@ -55,17 +55,23 @@ mod tests {
     #[test]
     fn browse_lines_cover_every_entry() {
         let lines = browse_lines(&entries());
-        assert_eq!(lines.len(), 40);
-        assert!(lines[0].starts_with("refran-001  "));
-        assert!(lines[0].contains("[proverb]"));
+        assert_eq!(lines.len(), 48);
+        assert!(lines[0].starts_with("expr-001  "));
+        assert!(lines[0].contains("[expression]"));
     }
 
     #[test]
     fn category_counts_are_sorted() {
         let lines = category_lines(&entries());
-        assert_eq!(lines.len(), 2);
-        assert!(lines[0].starts_with("proverb  "));
-        assert!(lines[1].starts_with("saying  "));
+        assert_eq!(lines.len(), 7);
+        assert!(lines[0].starts_with("expression  2"));
+        assert!(lines[1].starts_with("graded_material  2"));
+        assert!(
+            lines
+                .last()
+                .expect("categories")
+                .starts_with("useful_sentence  2")
+        );
     }
 
     #[test]

@@ -1,4 +1,14 @@
 id,tag
+expr-001,reassurance
+expr-002,reaction
+grade-001,beginner
+grade-001,weather
+grade-002,beginner
+grade-002,family
+lit-001,cervantes
+lit-001,literature
+lit-002,cervantes
+lit-002,literature
 refran-001,patience
 refran-001,time
 refran-002,perception
@@ -41,3 +51,7 @@ refran-037,refusal
 refran-038,company
 refran-039,consequences
 refran-040,moderation
+use-001,conversation
+use-001,politeness
+use-002,conversation
+use-002,learning

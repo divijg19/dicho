@@ -17,6 +17,11 @@ fn daily_index(entries: &[Entry], date: &str) -> usize {
     fnv1a(date) as usize % entries.len()
 }
 
+/// Select a secondary entry for repeated invocations on the same date.
+pub fn rotating<'a>(entries: &'a [Entry], date: &str, count: u32) -> &'a Entry {
+    &entries[daily_index(entries, &format!("{date}-{count}"))]
+}
+
 /// Select an entry using a time seeded xorshift generator.
 ///
 /// The entry for today is skipped so a random request does not repeat the

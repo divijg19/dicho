@@ -120,4 +120,11 @@
 - Show personal vocabulary attached to an entry in the entry detail view.
 - Add vocab clean to remove stale curated entry references.
 
+## v0.4.2: Fortune like default and content sources
+
+- Add a rotating secondary entry on repeated default invocations for the same UTC date.
+- Add a global source flag for loading alternative curated JSONL collections.
+- Extend the collection with expressions, useful sentences, graded material, and public domain literary content from Cervantes.
+- Keep language tests and analysis opt in and off the default path.
+
 Version milestones are tracked here until tagging begins at v0.3.x.
