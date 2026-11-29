@@ -925,8 +925,190 @@
           "term": "plata"
         }
       ]
+    },
+    {
+      "category": "expression",
+      "difficulty": 0.2,
+      "en": "Don't worry.",
+      "es": "No te preocupes.",
+      "id": "expr-001",
+      "license": "Original learning material",
+      "source": "Original learning material for dicho",
+      "tags": [
+        "reassurance"
+      ],
+      "translation_status": "draft",
+      "vocabulary": [
+        {
+          "meaning": "worry, from preocuparse",
+          "term": "preocupes"
+        }
+      ]
+    },
+    {
+      "category": "expression",
+      "difficulty": 0.15,
+      "en": "How nice!",
+      "es": "¡Qué bien!",
+      "id": "expr-002",
+      "license": "Original learning material",
+      "source": "Original learning material for dicho",
+      "tags": [
+        "reaction"
+      ],
+      "translation_status": "draft",
+      "vocabulary": [
+        {
+          "meaning": "well, good",
+          "term": "bien"
+        }
+      ]
+    },
+    {
+      "category": "useful_sentence",
+      "difficulty": 0.35,
+      "en": "Could you speak more slowly, please?",
+      "es": "¿Puedes hablar más despacio, por favor?",
+      "id": "use-001",
+      "license": "Original learning material",
+      "source": "Original learning material for dicho",
+      "tags": [
+        "conversation",
+        "politeness"
+      ],
+      "translation_status": "draft",
+      "vocabulary": [
+        {
+          "meaning": "slowly",
+          "term": "despacio"
+        },
+        {
+          "meaning": "please",
+          "term": "por favor"
+        }
+      ]
+    },
+    {
+      "category": "useful_sentence",
+      "difficulty": 0.3,
+      "en": "I would like to practise Spanish.",
+      "es": "Me gustaría practicar español.",
+      "id": "use-002",
+      "license": "Original learning material",
+      "source": "Original learning material for dicho",
+      "tags": [
+        "learning",
+        "conversation"
+      ],
+      "translation_status": "draft",
+      "vocabulary": [
+        {
+          "meaning": "would like, from gustar",
+          "term": "gustaría"
+        },
+        {
+          "meaning": "to practise",
+          "term": "practicar"
+        }
+      ]
+    },
+    {
+      "category": "graded_material",
+      "difficulty": 0.15,
+      "en": "Today it is very sunny.",
+      "es": "Hoy hace mucho sol.",
+      "id": "grade-001",
+      "license": "Original learning material",
+      "source": "Original learning material for dicho",
+      "tags": [
+        "weather",
+        "beginner"
+      ],
+      "translation_status": "draft",
+      "vocabulary": [
+        {
+          "meaning": "makes, used for weather",
+          "term": "hace"
+        },
+        {
+          "meaning": "sun",
+          "term": "sol"
+        }
+      ]
+    },
+    {
+      "category": "graded_material",
+      "difficulty": 0.2,
+      "en": "My brother reads a book.",
+      "es": "Mi hermano lee un libro.",
+      "id": "grade-002",
+      "license": "Original learning material",
+      "source": "Original learning material for dicho",
+      "tags": [
+        "family",
+        "beginner"
+      ],
+      "translation_status": "draft",
+      "vocabulary": [
+        {
+          "meaning": "brother",
+          "term": "hermano"
+        },
+        {
+          "meaning": "reads, from leer",
+          "term": "lee"
+        }
+      ]
+    },
+    {
+      "category": "literary_quote",
+      "difficulty": 0.55,
+      "en": "In a place in La Mancha, whose name I do not wish to recall.",
+      "es": "En un lugar de la Mancha, de cuyo nombre no quiero acordarme.",
+      "id": "lit-001",
+      "license": "Public domain",
+      "source": "Miguel de Cervantes, Don Quijote, 1605",
+      "tags": [
+        "literature",
+        "cervantes"
+      ],
+      "translation_status": "draft",
+      "vocabulary": [
+        {
+          "meaning": "place",
+          "term": "lugar"
+        },
+        {
+          "meaning": "to remember, from acordarse",
+          "term": "acordarme"
+        }
+      ]
+    },
+    {
+      "category": "literary_excerpt",
+      "difficulty": 0.7,
+      "en": "In a place in La Mancha, whose name I do not wish to recall, not long ago there lived a gentleman with his lance in the rack.",
+      "es": "En un lugar de la Mancha, de cuyo nombre no quiero acordarme, no ha mucho tiempo que vivía un hidalgo de los de lanza en astillero.",
+      "id": "lit-002",
+      "license": "Public domain",
+      "source": "Miguel de Cervantes, Don Quijote, 1605",
+      "tags": [
+        "literature",
+        "cervantes"
+      ],
+      "translation_status": "draft",
+      "vocabulary": [
+        {
+          "meaning": "gentleman",
+          "term": "hidalgo"
+        },
+        {
+          "meaning": "rack, shipyard",
+          "term": "astillero"
+        }
+      ]
     }
   ],
   "schema_version": 1,
-  "source_sha256": "e51e2e10864e059a1e3fc6e059ddcf1a2dad77c4cfd27a236c2d0411965c4b08"
+  "source_sha256": "e8c1094a4d657420b7687cf9088f347e77e3d93a54772a01ede69b8cd1568fe1"
 }

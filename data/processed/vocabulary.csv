@@ -1,4 +1,14 @@
 id,term,meaning
+expr-001,preocupes,"worry, from preocuparse"
+expr-002,bien,"well, good"
+grade-001,hace,"makes, used for weather"
+grade-001,sol,sun
+grade-002,hermano,brother
+grade-002,lee,"reads, from leer"
+lit-001,acordarme,"to remember, from acordarse"
+lit-001,lugar,place
+lit-002,astillero,"rack, shipyard"
+lit-002,hidalgo,gentleman
 refran-001,vale,"it is worth, from valer"
 refran-002,corazón,heart
 refran-002,ojos,eyes
@@ -80,3 +90,7 @@ refran-039,coge,"gathers, from coger"
 refran-039,espinas,thorns
 refran-040,aceituna,olive
 refran-040,plata,silver
+use-001,despacio,slowly
+use-001,por favor,please
+use-002,gustaría,"would like, from gustar"
+use-002,practicar,to practise

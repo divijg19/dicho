@@ -10,7 +10,17 @@ from typing import Any
 
 SCHEMA_VERSION = 1
 
-VALID_CATEGORIES = frozenset({"proverb", "saying"})
+VALID_CATEGORIES = frozenset(
+    {
+        "proverb",
+        "saying",
+        "expression",
+        "literary_quote",
+        "literary_excerpt",
+        "useful_sentence",
+        "graded_material",
+    }
+)
 VALID_TRANSLATION_STATUSES = frozenset({"draft", "reviewed"})
 REQUIRED_FIELDS = (
     "id",
@@ -144,7 +154,11 @@ def validate_text(text: str, source: str = "<text>") -> Report:
                 Finding(line_number, entry_id, "draft_translation", "translation awaiting human review")
             )
         source_text = entry.get("source")
-        if isinstance(source_text, str) and not DATED_SOURCE.search(source_text):
+        if (
+            isinstance(source_text, str)
+            and not source_text.lower().startswith("original")
+            and not DATED_SOURCE.search(source_text)
+        ):
             report.findings.append(
                 Finding(line_number, entry_id, "source_citation_missing", "source has no dated collection citation")
             )

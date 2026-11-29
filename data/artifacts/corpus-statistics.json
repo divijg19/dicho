@@ -1,30 +1,38 @@
 {
   "completeness": {
-    "category": 40,
-    "en": 40,
-    "es": 40,
-    "id": 40,
-    "license": 40,
-    "source": 40,
-    "translation_status": 40,
-    "vocabulary": 40
+    "category": 48,
+    "en": 48,
+    "es": 48,
+    "id": 48,
+    "license": 48,
+    "source": 48,
+    "translation_status": 48,
+    "vocabulary": 48
   },
   "difficulty": {
-    "count": 40,
-    "max": 0.55,
-    "mean": 0.32,
-    "median": 0.325,
+    "count": 48,
+    "max": 0.7,
+    "mean": 0.3208,
+    "median": 0.3,
     "min": 0.15
   },
   "distributions": {
     "category": {
+      "expression": 2,
+      "graded_material": 2,
+      "literary_excerpt": 1,
+      "literary_quote": 1,
       "proverb": 35,
-      "saying": 5
+      "saying": 5,
+      "useful_sentence": 2
     },
     "license": {
-      "Public domain": 40
+      "Original learning material": 6,
+      "Public domain": 42
     },
     "source": {
+      "Miguel de Cervantes, Don Quijote, 1605": 2,
+      "Original learning material for dicho": 6,
       "Sbarbi y Osuna, Diccionario de refranes (1922); traditional refrán, anonymous": 20,
       "Traditional Spanish refrán, anonymous": 16,
       "Traditional Spanish saying, anonymous": 4
@@ -33,16 +41,22 @@
       "actions": 1,
       "adaptation": 1,
       "appetite": 1,
+      "beginner": 2,
+      "cervantes": 2,
       "company": 2,
       "consequences": 2,
+      "conversation": 2,
       "determination": 1,
       "dialogue": 1,
       "diligence": 3,
       "expertise": 1,
+      "family": 1,
       "friendship": 1,
       "influence": 1,
       "ingratitude": 1,
       "judgement": 1,
+      "learning": 1,
+      "literature": 2,
       "moderation": 2,
       "necessity": 1,
       "opportunity": 1,
@@ -50,9 +64,12 @@
       "patience": 1,
       "perception": 1,
       "perseverance": 1,
+      "politeness": 1,
       "practicality": 1,
       "practice": 1,
       "preparation": 1,
+      "reaction": 1,
+      "reassurance": 1,
       "refusal": 2,
       "renewal": 1,
       "replacement": 1,
@@ -63,30 +80,35 @@
       "speech": 1,
       "taste": 1,
       "time": 1,
-      "timing": 1
+      "timing": 1,
+      "weather": 1
     },
     "translation_status": {
-      "draft": 40
+      "draft": 48
     }
   },
-  "entry_count": 40,
+  "entry_count": 48,
   "schema_version": 1,
-  "source_sha256": "e51e2e10864e059a1e3fc6e059ddcf1a2dad77c4cfd27a236c2d0411965c4b08",
+  "source_sha256": "e8c1094a4d657420b7687cf9088f347e77e3d93a54772a01ede69b8cd1568fe1",
   "surface_words": {
     "note": "Surface level tokenisation, not linguistic analysis",
-    "token_count": 255,
+    "token_count": 317,
     "top_words": [
       {
-        "count": 16,
-        "word": "que"
-      },
-      {
-        "count": 13,
+        "count": 17,
         "word": "no"
       },
       {
-        "count": 10,
+        "count": 17,
+        "word": "que"
+      },
+      {
+        "count": 12,
         "word": "la"
+      },
+      {
+        "count": 8,
+        "word": "de"
       },
       {
         "count": 8,
@@ -101,46 +123,42 @@
         "word": "hay"
       },
       {
-        "count": 4,
-        "word": "al"
+        "count": 7,
+        "word": "un"
       },
       {
-        "count": 4,
+        "count": 6,
+        "word": "en"
+      },
+      {
+        "count": 6,
         "word": "mucho"
-      },
-      {
-        "count": 4,
-        "word": "más"
-      },
-      {
-        "count": 4,
-        "word": "vale"
       }
     ],
-    "type_token_ratio": 0.5961,
-    "unique_count": 152
+    "type_token_ratio": 0.5584,
+    "unique_count": 177
   },
   "text_lengths": {
     "en": {
-      "chars_max": 59,
-      "chars_mean": 36.125,
-      "chars_min": 18,
-      "words_max": 14,
-      "words_mean": 7.025,
+      "chars_max": 125,
+      "chars_mean": 36.8125,
+      "chars_min": 9,
+      "words_max": 27,
+      "words_mean": 7.25,
       "words_min": 2
     },
     "es": {
-      "chars_max": 52,
-      "chars_mean": 32.6,
-      "chars_min": 20,
-      "words_max": 10,
-      "words_mean": 6.375,
-      "words_min": 3
+      "chars_max": 131,
+      "chars_mean": 34.0417,
+      "chars_min": 10,
+      "words_max": 26,
+      "words_mean": 6.6042,
+      "words_min": 2
     }
   },
   "vocabulary": {
     "max_per_entry": 3,
-    "mean_per_entry": 2.025,
-    "total_items": 81
+    "mean_per_entry": 1.9792,
+    "total_items": 95
   }
 }

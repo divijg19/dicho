@@ -1,8 +1,13 @@
+use std::path::PathBuf;
+
 use clap::{Args, Parser, Subcommand};
 
 #[derive(Debug, Parser)]
 #[command(name = "dicho", version, about)]
 pub struct Cli {
+    /// Load a curated JSONL collection from a file instead of the embedded one
+    #[arg(long, global = true)]
+    pub source: Option<PathBuf>,
     #[command(subcommand)]
     pub command: Option<Command>,
 }
@@ -170,6 +175,13 @@ pub enum Command {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn source_option_parses() {
+        let cli = Cli::try_parse_from(["dicho", "--source", "custom.jsonl", "daily"])
+            .expect("source option should parse");
+        assert!(cli.source.is_some());
+    }
 
     #[test]
     fn root_command_uses_daily() {
