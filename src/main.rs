@@ -29,20 +29,29 @@ fn main() -> Result<()> {
     match command {
         Command::Daily => {
             let date = daily::today()?;
-            let entry = daily::daily(&entries, &date);
-            display::print_entry(entry, "Daily Spanish");
-            history::record_daily_if_new(&date, &entry.id)?;
+            let daily_entry = daily::daily(&entries, &date);
 
             if is_root {
                 let mut rotation = daily_state::Rotation::load()?;
                 let count = rotation.advance(&date)?;
-                if count > 1 {
-                    let secondary = daily::rotating(&entries, &date, count);
-                    if secondary.id != entry.id {
-                        println!();
-                        display::print_entry(secondary, "Also worth reading");
-                    }
+                if count == 1 {
+                    display::print_entry(daily_entry, "Daily Spanish");
+                    history::record_daily_if_new(&date, &daily_entry.id)?;
+                    rotation.remember(&daily_entry.id)?;
+                } else {
+                    let chosen = daily::rotating_excluding(
+                        &entries,
+                        &date,
+                        count,
+                        rotation.recent(),
+                        &daily_entry.id,
+                    );
+                    display::print_entry(chosen, "Spanish encounter");
+                    rotation.remember(&chosen.id)?;
                 }
+            } else {
+                display::print_entry(daily_entry, "Daily Spanish");
+                history::record_daily_if_new(&date, &daily_entry.id)?;
             }
         }
         Command::Repeat => {

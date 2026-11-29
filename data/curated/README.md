@@ -2,7 +2,7 @@
 
 The canonical entry collection served by the Rust application.
 
-`entries.jsonl` contains 48 entries: 40 traditional refranes and sayings, plus expressions, useful sentences, graded material, a literary quotation, and a literary excerpt. Every entry has a stable identifier, an English translation marked as draft, a source statement, a licence statement, tags, a difficulty estimate, and one or more vocabulary items.
+`entries.jsonl` contains 52 entries: 40 traditional refranes and sayings, plus expressions, useful sentences, graded material, and literary quotations and excerpts from Cervantes, Góngora, Calderón, Sor Juana, and Bécquer. Every entry has a stable identifier, an English translation marked as draft, a source statement, a licence statement, tags, a difficulty estimate, and one or more vocabulary items.
 
 Difficulty is an optional number from 0.0 to 1.0. It is a heuristic estimate based on sentence length, vocabulary count, and apparent idiomatic content. It is not a CEFR classification and should not be presented as one.
 

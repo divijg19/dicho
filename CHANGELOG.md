@@ -127,4 +127,11 @@
 - Extend the collection with expressions, useful sentences, graded material, and public domain literary content from Cervantes.
 - Keep language tests and analysis opt in and off the default path.
 
+## v0.4.3: Focused default and content breadth
+
+- Show exactly one entry per default invocation and switch from daily to rotating mode on later calls
+- Avoid the last ten seen entries when choosing a rotating entry
+- Remove source, licence, and tags from the default rendering while keeping them in detail views
+- Add four verified public domain literary entries from Góngora, Calderón, Sor Juana, and Bécquer
+
 Version milestones are tracked here until tagging begins at v0.3.x.

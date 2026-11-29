@@ -55,7 +55,7 @@ mod tests {
     #[test]
     fn browse_lines_cover_every_entry() {
         let lines = browse_lines(&entries());
-        assert_eq!(lines.len(), 48);
+        assert_eq!(lines.len(), 52);
         assert!(lines[0].starts_with("expr-001  "));
         assert!(lines[0].contains("[expression]"));
     }
