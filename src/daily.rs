@@ -17,9 +17,26 @@ fn daily_index(entries: &[Entry], date: &str) -> usize {
     fnv1a(date) as usize % entries.len()
 }
 
-/// Select a secondary entry for repeated invocations on the same date.
-pub fn rotating<'a>(entries: &'a [Entry], date: &str, count: u32) -> &'a Entry {
-    &entries[daily_index(entries, &format!("{date}-{count}"))]
+/// Pick a rotating entry that avoids recently seen ids and the daily entry.
+pub fn rotating_excluding<'a>(
+    entries: &'a [Entry],
+    date: &str,
+    count: u32,
+    recent: &[String],
+    daily_id: &str,
+) -> &'a Entry {
+    let start = daily_index(entries, &format!("{date}-{count}"));
+    for offset in 0..entries.len() {
+        let candidate = &entries[(start + offset) % entries.len()];
+        if candidate.id == daily_id {
+            continue;
+        }
+        if recent.iter().any(|id| id == &candidate.id) {
+            continue;
+        }
+        return candidate;
+    }
+    &entries[start]
 }
 
 /// Select an entry using a time seeded xorshift generator.
@@ -96,6 +113,10 @@ mod tests {
     use super::*;
     use std::collections::HashSet;
 
+    fn entries() -> Vec<Entry> {
+        crate::content::load().expect("embedded collection should parse")
+    }
+
     #[test]
     fn civil_from_days_matches_known_dates() {
         assert_eq!(civil_from_days(0), (1970, 1, 1));
@@ -122,6 +143,16 @@ mod tests {
         let first = daily(&entries, "2026-11-25");
         let second = daily(&entries, "2026-11-25");
         assert_eq!(first.id, second.id);
+    }
+
+    #[test]
+    fn rotating_excluding_skips_recent_and_daily() {
+        let collection = entries();
+        let daily_entry = daily(&collection, "2026-11-29");
+        let excluded = vec![daily_entry.id.clone()];
+        let pick = rotating_excluding(&collection, "2026-11-29", 2, &excluded, &daily_entry.id);
+        assert_ne!(pick.id, daily_entry.id);
+        assert!(!excluded.iter().any(|id| id == &pick.id));
     }
 
     #[test]

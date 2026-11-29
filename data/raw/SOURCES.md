@@ -27,6 +27,13 @@ Entries refran-001 through refran-020 are traditional anonymous refranes and say
 - Status: public domain by author death date
 - Entries: `lit-001` and `lit-002` quote the opening sentence and its immediate continuation
 
+Additional literary entries:
+
+- `lit-003`: Luis de Góngora, *Aprended, flores, en mí*, lines verified against the text held by Universitat Pompeu Fabra at `https://arxiu-web.upf.edu/todogongora/indice/039.html`, accessed 2026-11-29. Public domain by author death date, 1627.
+- `lit-004`: Pedro Calderón de la Barca, *La vida es sueño*, 1635, Jornada III, lines verified against the text at `https://ccat.sas.upenn.edu/romance/spanish/219/06oro/lavidaessueno.html`, accessed 2026-11-29. Public domain by author death date, 1681.
+- `lit-005`: Sor Juana Inés de la Cruz, *Hombres necios*, lines verified against the edition hosted by Instituto Cervantes at `https://bucarest.cervantes.es/imagenes/file/biblioteca/sor%20juana_01_hombres%20necios.pdf`, accessed 2026-11-29. Public domain by author death date, 1695.
+- `lit-006`: Gustavo Adolfo Bécquer, *Rima LIII*, lines verified against the text at `https://www.ensayistas.org/curso3030/textos/poesia/golondrina.htm`, accessed 2026-11-29. Public domain by author death date, 1870.
+
 The English translations are our own drafts and are not taken from an edition. No modern translation is reproduced.
 
 ## Original learning material

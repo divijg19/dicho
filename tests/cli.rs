@@ -26,14 +26,21 @@ fn added_id(output: &[u8]) -> String {
 
 #[test]
 fn root_command_shows_a_daily_entry() {
-    dicho()
-        .assert()
-        .success()
-        .stdout(predicate::str::contains("Daily Spanish"))
-        .stdout(predicate::str::contains("Category:"))
-        .stdout(predicate::str::contains("Source:"))
-        .stdout(predicate::str::contains("Featured vocabulary:"))
-        .stdout(predicate::str::contains("Translation status: draft"));
+    let dir = temp_data_dir("root-first");
+    let output = dicho()
+        .env("DICHO_DATA_DIR", &dir)
+        .output()
+        .expect("command should run");
+    assert!(output.status.success());
+    let text = String::from_utf8_lossy(&output.stdout);
+    assert!(text.contains("Daily Spanish"));
+    assert!(text.contains("Category:"));
+    assert!(text.contains("Featured vocabulary:"));
+    assert!(text.contains("Translation status: draft"));
+    assert!(!text.contains("Source:"));
+    assert!(!text.contains("License:"));
+    assert!(!text.contains("Tags:"));
+    fs::remove_dir_all(&dir).ok();
 }
 
 #[test]
@@ -90,7 +97,7 @@ fn version_flag_reports_package_version() {
         .arg("--version")
         .assert()
         .success()
-        .stdout(predicate::str::contains("dicho 0.4.2"));
+        .stdout(predicate::str::contains("dicho 0.4.3"));
 }
 
 #[test]
@@ -112,7 +119,7 @@ fn browse_lists_all_entries() {
     let output = dicho().arg("browse").output().expect("command should run");
     assert!(output.status.success());
     let text = String::from_utf8_lossy(&output.stdout);
-    assert_eq!(text.lines().count(), 48);
+    assert_eq!(text.lines().count(), 52);
     assert!(text.contains("expr-001  "));
     assert!(text.contains("refran-001  "));
     assert!(text.contains("refran-040  "));
@@ -234,7 +241,7 @@ fn browse_filters_by_difficulty() {
         .expect("command should run");
     assert!(output.status.success());
     let text = String::from_utf8_lossy(&output.stdout);
-    assert_eq!(text.lines().count(), 3);
+    assert_eq!(text.lines().count(), 7);
     assert!(text.contains("refran-039"));
 }
 
@@ -819,21 +826,26 @@ fn vocab_clean_removes_stale_references() {
 }
 
 #[test]
-fn root_adds_secondary_entry_on_repeated_invocation() {
+fn root_switches_to_rotating_entry_on_repeated_invocation() {
     let dir = temp_data_dir("hybrid-root");
     let first = dicho()
         .env("DICHO_DATA_DIR", &dir)
         .output()
         .expect("command should run");
     assert!(first.status.success());
-    assert!(!String::from_utf8_lossy(&first.stdout).contains("Also worth reading"));
+    let first_text = String::from_utf8_lossy(&first.stdout);
+    assert!(first_text.contains("Daily Spanish"));
+    assert!(!first_text.contains("Spanish encounter"));
 
     let second = dicho()
         .env("DICHO_DATA_DIR", &dir)
         .output()
         .expect("command should run");
     assert!(second.status.success());
-    assert!(String::from_utf8_lossy(&second.stdout).contains("Also worth reading"));
+    let second_text = String::from_utf8_lossy(&second.stdout);
+    assert!(second_text.contains("Spanish encounter"));
+    assert!(!second_text.contains("Daily Spanish"));
+    assert_eq!(second_text.matches("Category:").count(), 1);
 
     let history = dicho()
         .env("DICHO_DATA_DIR", &dir)

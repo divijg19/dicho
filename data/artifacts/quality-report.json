@@ -4,17 +4,17 @@
     "new": 0,
     "total": 20
   },
-  "entries": 48,
+  "entries": 52,
   "error_kinds": {},
   "errors": 0,
   "findings": {
-    "draft_translation": 48,
+    "draft_translation": 52,
     "source_citation_missing": 20
   },
   "inputs": {
     "curated": {
       "path": "data/curated/entries.jsonl",
-      "sha256": "e8c1094a4d657420b7687cf9088f347e77e3d93a54772a01ede69b8cd1568fe1"
+      "sha256": "bb84609b6dfe5319e11946ca292c33deb6f508614df18bbfb8bbbebbf056681a"
     },
     "processed": {
       "path": "data/processed/candidates.jsonl",
