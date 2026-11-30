@@ -5,7 +5,11 @@ use assert_cmd::Command;
 use predicates::prelude::*;
 
 fn dicho() -> Command {
-    Command::cargo_bin("dicho").expect("binary should build")
+    let no_config =
+        std::env::temp_dir().join(format!("dicho-cli-no-config-{}", std::process::id()));
+    let mut command = Command::cargo_bin("dicho").expect("binary should build");
+    command.env("DICHO_CONFIG_DIR", no_config);
+    command
 }
 
 fn temp_data_dir(name: &str) -> PathBuf {
@@ -97,7 +101,7 @@ fn version_flag_reports_package_version() {
         .arg("--version")
         .assert()
         .success()
-        .stdout(predicate::str::contains("dicho 0.4.4"));
+        .stdout(predicate::str::contains("dicho 0.4.5"));
 }
 
 #[test]
@@ -869,5 +873,32 @@ fn external_content_source_is_used() {
         .expect("command should run");
     assert!(output.status.success());
     assert!(String::from_utf8_lossy(&output.stdout).contains("Custom phrase."));
+    fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn config_source_is_used_without_a_flag() {
+    let dir = temp_data_dir("config-source");
+    let config_dir = dir.join("config");
+    fs::create_dir_all(&config_dir).expect("config directory should be created");
+
+    let source = dir.join("custom.jsonl");
+    let entry = r#"{"id":"config-001","es":"Configured phrase.","en":"Configured translation.","category":"useful_sentence","source":"Test source (2026)","license":"Public domain","translation_status":"draft","vocabulary":[{"term":"phrase","meaning":"phrase"}]}"#;
+    fs::write(&source, format!("{entry}\n")).expect("source should be written");
+    let config = format!(
+        "{{\"color\":\"never\",\"source\":\"{}\"}}\n",
+        source.to_str().expect("path")
+    );
+    fs::write(config_dir.join("config.json"), config).expect("config should be written");
+
+    let output = dicho()
+        .env("DICHO_CONFIG_DIR", &config_dir)
+        .arg("daily")
+        .output()
+        .expect("command should run");
+    assert!(output.status.success());
+    let text = String::from_utf8_lossy(&output.stdout);
+    assert!(text.contains("Configured phrase."));
+    assert!(!text.contains('\u{1b}'));
     fs::remove_dir_all(&dir).ok();
 }

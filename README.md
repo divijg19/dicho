@@ -4,7 +4,7 @@ A Spanish language companion for your terminal.
 
 `dicho` is a local-first, offline-capable command-line tool whose purpose is to make Spanish a recurring part of everyday computing. It combines curated expressions and literature, a personal vocabulary collection, learning history, linguistic analysis, and personalised content discovery.
 
-> Status: v0.4.4. The CLI now has an injectable terminal layer that keeps output plain when redirected and supports NO_COLOR. Translations are drafts awaiting review.
+> Status: v0.4.5. The CLI has a minimal config file and a shared versioned state layer. Translations are drafts awaiting review.
 
 ## Principles
 
@@ -28,7 +28,7 @@ uv run --project python python -m dicho_data regenerate               # regenera
 uv run --project python python -m dicho_data stats                    # corpus statistics
 ```
 
-The default command shows one Spanish entry, its English translation, its category, and a featured vocabulary item. The first call on a UTC date shows the deterministic daily entry. Later calls show a rotating entry that avoids the last ten seen items. The date is UTC, so the daily entry changes at 00:00 UTC rather than local midnight. Provenance such as source, licence, and tags appears in `show` and structured views, not in the default encounter. Headings are styled only on a real terminal. Output is plain when redirected, when `TERM` is `dumb`, or when `NO_COLOR` is set.
+The default command shows one Spanish entry, its English translation, its category, and a featured vocabulary item. The first call on a UTC date shows the deterministic daily entry. Later calls show a rotating entry that avoids the last ten seen items. The date is UTC, so the daily entry changes at 00:00 UTC rather than local midnight. Provenance such as source, licence, and tags appears in `show` and structured views, not in the default encounter. Headings are styled only on a real terminal. Output is plain when redirected, when `TERM` is `dumb`, or when `NO_COLOR` is set. A minimal config file at `~/.config/dicho/config.json` can set `color` to `auto`, `always`, or `never`, and can set a default `source` path. `DICHO_CONFIG_DIR` and `XDG_CONFIG_HOME` override the config location. `NO_COLOR` and dumb terminals still force plain output.
 
 ## Commands
 
@@ -58,7 +58,7 @@ The default command shows one Spanish entry, its English translation, its catego
 | `dicho vocab save <id>` | Mark a vocabulary item as saved |
 | `dicho vocab unsave <id>` | Remove the saved flag |
 
-The `--source` flag is global and can be used with any content command. It expects a JSONL file following the curated schema. `browse` and `search` accept `--category`, `--tag`, `--min-difficulty`, and `--max-difficulty`. `history` accepts `--limit`. `vocab add` accepts `--example`, `--notes`, and repeated `--entry` flags to associate an item with curated entries. `vocab edit` accepts `--meaning`, `--example`, `--notes`, `--clear-example`, `--clear-notes`, `--add-entry`, and `--remove-entry`. `vocab list` accepts `--search`, `--saved`, and `--entry`, and prints items in term order. Saved entries, recent events, and personal vocabulary live in local files under the XDG data directory. Set `DICHO_DATA_DIR` to choose a different location. Daily encounters are recorded once per UTC date.
+The `--source` flag is global and can be used with any content command. It expects a JSONL file following the curated schema. `browse` and `search` accept `--category`, `--tag`, `--min-difficulty`, and `--max-difficulty`. `history` accepts `--limit`. `vocab add` accepts `--example`, `--notes`, and repeated `--entry` flags to associate an item with curated entries. `vocab edit` accepts `--meaning`, `--example`, `--notes`, `--clear-example`, `--clear-notes`, `--add-entry`, and `--remove-entry`. `vocab list` accepts `--search`, `--saved`, and `--entry`, and prints items in term order. Saved entries, personal vocabulary, and daily rotation live in versioned local files under the XDG data directory; history is append-only. Set `DICHO_DATA_DIR` to choose a different data location. Daily encounters are recorded once per UTC date.
 
 Search is case insensitive and ignores Spanish accents, so `abarca` finds `abarca` in either form. Punctuation is ignored too. Matching is by whole word by default. Add `--substring` to match inside words. Vocabulary search matches inside words instead.
 

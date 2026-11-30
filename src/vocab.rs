@@ -1,13 +1,12 @@
 use std::collections::HashSet;
-use std::fs;
 use std::path::PathBuf;
 
-use anyhow::{Context, Result, bail};
+use anyhow::Result;
 use serde::{Deserialize, Serialize};
 
 use crate::id::stable_id;
 use crate::search::fold;
-use crate::storage::{Store as DataStore, write_atomic};
+use crate::storage::{Store as DataStore, load_versioned, save_versioned};
 
 const STATE_VERSION: u32 = 1;
 
@@ -46,9 +45,8 @@ impl VocabItem {
     }
 }
 
-#[derive(Serialize, Deserialize)]
-struct VocabState {
-    version: u32,
+#[derive(Default, Serialize, Deserialize)]
+struct VocabData {
     items: Vec<VocabItem>,
 }
 
@@ -66,23 +64,9 @@ impl VocabStore {
     }
 
     pub fn load(&self) -> Result<Vec<VocabItem>> {
-        if !self.path.exists() {
-            return Ok(Vec::new());
-        }
-        let text = fs::read_to_string(&self.path)
-            .with_context(|| format!("cannot read {}", self.path.display()))?;
-        let state: VocabState = serde_json::from_str(&text)
-            .with_context(|| format!("invalid vocabulary data in {}", self.path.display()))?;
-        if state.version != STATE_VERSION {
-            bail!(
-                "unsupported vocabulary data version {} in {}",
-                state.version,
-                self.path.display()
-            );
-        }
-
+        let data: VocabData = load_versioned(&self.path, STATE_VERSION)?;
         let mut seen = HashSet::new();
-        Ok(state
+        Ok(data
             .items
             .into_iter()
             .filter(|item| seen.insert(item.id.clone()))
@@ -90,12 +74,13 @@ impl VocabStore {
     }
 
     pub fn save(&self, items: &[VocabItem]) -> Result<()> {
-        let state = VocabState {
-            version: STATE_VERSION,
-            items: items.to_vec(),
-        };
-        let text = serde_json::to_string_pretty(&state)?;
-        write_atomic(&self.path, &format!("{text}\n"))
+        save_versioned(
+            &self.path,
+            STATE_VERSION,
+            &VocabData {
+                items: items.to_vec(),
+            },
+        )
     }
 }
 
@@ -145,6 +130,7 @@ pub fn detail_lines(item: &VocabItem) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
 
     fn item() -> VocabItem {
         VocabItem::new(

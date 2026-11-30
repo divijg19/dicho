@@ -3,9 +3,26 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
 const STATE_VERSION: u32 = 1;
+
+/// A versioned JSON envelope. The version stays a sibling of the stored data
+/// so existing files keep their original shape.
+#[derive(Deserialize)]
+struct Envelope<T> {
+    version: u32,
+    #[serde(flatten)]
+    data: T,
+}
+
+#[derive(Serialize)]
+struct EnvelopeRef<'a, T: Serialize> {
+    version: u32,
+    #[serde(flatten)]
+    data: &'a T,
+}
 
 /// Write a local state file atomically through a temporary file and rename.
 pub fn write_atomic(path: &Path, text: &str) -> Result<()> {
@@ -23,9 +40,40 @@ pub fn write_atomic(path: &Path, text: &str) -> Result<()> {
     Ok(())
 }
 
-#[derive(Debug, Serialize, Deserialize)]
-struct SavedState {
-    version: u32,
+/// Load versioned state, returning its default when the file does not exist.
+pub fn load_versioned<T>(path: &Path, version: u32) -> Result<T>
+where
+    T: DeserializeOwned + Default,
+{
+    if !path.exists() {
+        return Ok(T::default());
+    }
+    let text =
+        fs::read_to_string(path).with_context(|| format!("cannot read {}", path.display()))?;
+    let envelope: Envelope<T> = serde_json::from_str(&text)
+        .with_context(|| format!("invalid state data in {}", path.display()))?;
+    if envelope.version != version {
+        bail!(
+            "unsupported state version {} in {}",
+            envelope.version,
+            path.display()
+        );
+    }
+    Ok(envelope.data)
+}
+
+/// Write versioned state atomically.
+pub fn save_versioned<T>(path: &Path, version: u32, data: &T) -> Result<()>
+where
+    T: Serialize,
+{
+    let envelope = EnvelopeRef { version, data };
+    let text = serde_json::to_string_pretty(&envelope)?;
+    write_atomic(path, &format!("{text}\n"))
+}
+
+#[derive(Debug, Default, Serialize, Deserialize)]
+struct SavedData {
     ids: Vec<String>,
 }
 
@@ -63,23 +111,9 @@ impl Store {
     }
 
     pub fn load(&self) -> Result<Vec<String>> {
-        if !self.path.exists() {
-            return Ok(Vec::new());
-        }
-        let text = fs::read_to_string(&self.path)
-            .with_context(|| format!("cannot read {}", self.path.display()))?;
-        let state: SavedState = serde_json::from_str(&text)
-            .with_context(|| format!("invalid saved data in {}", self.path.display()))?;
-        if state.version != STATE_VERSION {
-            bail!(
-                "unsupported saved data version {} in {}",
-                state.version,
-                self.path.display()
-            );
-        }
-
+        let data: SavedData = load_versioned(&self.path, STATE_VERSION)?;
         let mut seen = HashSet::new();
-        Ok(state
+        Ok(data
             .ids
             .into_iter()
             .filter(|id| seen.insert(id.clone()))
@@ -87,12 +121,7 @@ impl Store {
     }
 
     pub fn save(&self, ids: &[String]) -> Result<()> {
-        let state = SavedState {
-            version: STATE_VERSION,
-            ids: ids.to_vec(),
-        };
-        let text = serde_json::to_string_pretty(&state)?;
-        write_atomic(&self.path, &format!("{text}\n"))
+        save_versioned(&self.path, STATE_VERSION, &SavedData { ids: ids.to_vec() })
     }
 }
 
@@ -138,6 +167,23 @@ mod tests {
         fs::write(&path, "{\"version\":9,\"ids\":[]}").expect("fixture should be written");
         let store = Store::new(path);
         assert!(store.load().is_err());
+        fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn versioned_state_migrates_missing_optional_fields() {
+        #[derive(Debug, Default, Deserialize)]
+        struct Sample {
+            #[serde(default)]
+            note: String,
+        }
+
+        let dir = test_dir("migration");
+        let path = dir.join("state.json");
+        fs::create_dir_all(&dir).expect("directory should be created");
+        fs::write(&path, "{\"version\":1}").expect("fixture should be written");
+        let state: Sample = load_versioned(&path, 1).expect("state should load");
+        assert!(state.note.is_empty());
         fs::remove_dir_all(&dir).ok();
     }
 }

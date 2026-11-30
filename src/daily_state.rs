@@ -1,28 +1,27 @@
-use std::fs;
 use std::path::PathBuf;
 
-use anyhow::{Context, Result, bail};
+use anyhow::Result;
 use serde::{Deserialize, Serialize};
 
-use crate::storage::{Store, write_atomic};
+use crate::storage::{Store, load_versioned, save_versioned};
 
 const STATE_VERSION: u32 = 1;
+const RECENT_LIMIT: usize = 10;
 
-#[derive(Serialize, Deserialize)]
-struct DailyState {
-    version: u32,
+#[derive(Debug, Default, Serialize, Deserialize)]
+struct DailyData {
+    #[serde(default)]
     date: String,
+    #[serde(default)]
     count: u32,
     #[serde(default)]
     recent: Vec<String>,
 }
 
-const RECENT_LIMIT: usize = 10;
-
 /// Tracks how many times the default command ran on a given UTC date.
 pub struct Rotation {
     path: PathBuf,
-    state: DailyState,
+    state: DailyData,
 }
 
 impl Rotation {
@@ -31,27 +30,7 @@ impl Rotation {
     }
 
     fn from_path(path: PathBuf) -> Result<Self> {
-        let state = if path.exists() {
-            let text = fs::read_to_string(&path)
-                .with_context(|| format!("cannot read {}", path.display()))?;
-            let state: DailyState = serde_json::from_str(&text)
-                .with_context(|| format!("invalid daily state in {}", path.display()))?;
-            if state.version != STATE_VERSION {
-                bail!(
-                    "unsupported daily state version {} in {}",
-                    state.version,
-                    path.display()
-                );
-            }
-            state
-        } else {
-            DailyState {
-                version: STATE_VERSION,
-                date: String::new(),
-                count: 0,
-                recent: Vec::new(),
-            }
-        };
+        let state = load_versioned(&path, STATE_VERSION)?;
         Ok(Self { path, state })
     }
 
@@ -82,14 +61,14 @@ impl Rotation {
     }
 
     fn save(&self) -> Result<()> {
-        let text = serde_json::to_string_pretty(&self.state)?;
-        write_atomic(&self.path, &format!("{text}\n"))
+        save_versioned(&self.path, STATE_VERSION, &self.state)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
 
     fn test_path(name: &str) -> PathBuf {
         std::env::temp_dir().join(format!("dicho-daily-state-{name}-{}", std::process::id()))
