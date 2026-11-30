@@ -1,40 +1,47 @@
-use crate::content::Entry;
+use anyhow::Result;
 
-pub fn print_detail(entry: &Entry) {
-    println!("Entry: {}", entry.id);
-    print_entry(entry, "Spanish entry");
-    println!();
+use crate::content::Entry;
+use crate::io::Terminal;
+
+pub fn print_detail(terminal: &mut Terminal, entry: &Entry) -> Result<()> {
+    terminal.line(&format!("Entry: {}", entry.id))?;
+    print_entry(terminal, entry, "Spanish entry")?;
+    terminal.blank()?;
     if let Some(author) = &entry.author {
-        println!("  Author: {author}");
+        terminal.line(&format!("  Author: {author}"))?;
     }
-    println!("  Source: {}", entry.source);
-    println!("  License: {}", entry.license);
+    terminal.line(&format!("  Source: {}", entry.source))?;
+    terminal.line(&format!("  License: {}", entry.license))?;
     if !entry.tags.is_empty() {
-        println!("  Tags: {}", entry.tags.join(", "));
+        terminal.line(&format!("  Tags: {}", entry.tags.join(", ")))?;
     }
     if let Some(difficulty) = entry.difficulty {
-        println!("  Difficulty: {difficulty:.2}, heuristic estimate");
+        terminal.line(&format!(
+            "  Difficulty: {difficulty:.2}, heuristic estimate"
+        ))?;
     }
+    Ok(())
 }
 
-pub fn print_entry(entry: &Entry, heading: &str) {
-    println!("{heading}");
-    println!();
-    println!("  {}", entry.es);
-    println!("  {}", entry.en);
-    println!();
-    println!("  Category: {}", entry.category.as_str());
+pub fn print_entry(terminal: &mut Terminal, entry: &Entry, heading: &str) -> Result<()> {
+    terminal.heading(heading)?;
+    terminal.blank()?;
+    terminal.line(&format!("  {}", entry.es))?;
+    terminal.line(&format!("  {}", entry.en))?;
+    terminal.blank()?;
+    terminal.emphasis(&format!("  Category: {}", entry.category.as_str()))?;
 
     if let Some(featured) = entry.vocabulary.first() {
-        println!();
-        println!(
+        terminal.blank()?;
+        terminal.line(&format!(
             "  Featured vocabulary: {} ({})",
             featured.term, featured.meaning
-        );
+        ))?;
     }
 
     if entry.translation_status == crate::content::TranslationStatus::Draft {
-        println!();
-        println!("  Translation status: draft, awaiting review");
+        terminal.blank()?;
+        terminal.line("  Translation status: draft, awaiting review")?;
     }
+    Ok(())
 }

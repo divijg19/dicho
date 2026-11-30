@@ -134,4 +134,11 @@
 - Remove source, licence, and tags from the default rendering while keeping them in detail views
 - Add four verified public domain literary entries from Góngora, Calderón, Sor Juana, and Bécquer
 
+## v0.4.4: Terminal IO foundation
+
+- Add an injectable terminal layer with scripted input and captured output for tests.
+- Style headings and prompts only on a real terminal, honouring NO_COLOR and dumb terminals.
+- Keep output plain when redirected and ignore broken pipes quietly.
+- Route all rendering through the terminal layer without changing command output.
+
 Version milestones are tracked here until tagging begins at v0.3.x.
