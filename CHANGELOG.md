@@ -141,4 +141,11 @@
 - Keep output plain when redirected and ignore broken pipes quietly.
 - Route all rendering through the terminal layer without changing command output.
 
+## v0.4.5: Configuration and state consolidation
+
+- Add a minimal config file for colour policy and a default content source.
+- Add a shared versioned JSON state helper with atomic writes.
+- Move saved entries, personal vocabulary, and daily rotation onto the shared helper.
+- Test config parsing, missing optional fields, and version rejection.
+
 Version milestones are tracked here until tagging begins at v0.3.x.

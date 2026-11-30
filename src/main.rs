@@ -1,5 +1,6 @@
 mod browse;
 mod cli;
+mod config;
 mod content;
 mod daily;
 mod daily_state;
@@ -21,12 +22,15 @@ use crate::content::Entry;
 fn main() -> Result<()> {
     let cli = Cli::parse();
     let is_root = cli.command.is_none();
-    let entries = match &cli.source {
+    let config = config::Config::load()?;
+    let color = config.color;
+    let source = cli.source.or(config.source);
+    let entries = match &source {
         Some(path) => content::load_from(path)?,
         None => content::load()?,
     };
     let command = cli.command.unwrap_or(Command::Daily);
-    let mut terminal = io::Terminal::system();
+    let mut terminal = io::Terminal::system(color);
 
     match command {
         Command::Daily => {

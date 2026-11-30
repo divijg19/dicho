@@ -14,6 +14,8 @@ use std::rc::Rc;
 
 use anyhow::Result;
 
+use crate::config::ColorPolicy;
+
 const BOLD: &str = "\x1b[1m";
 const BOLD_CYAN: &str = "\x1b[1;36m";
 const RESET: &str = "\x1b[0m";
@@ -68,6 +70,19 @@ impl Write for SharedBuffer {
     }
 }
 
+/// Decide whether ANSI styling is used. NO_COLOR and dumb terminals always
+/// win over the configured policy.
+fn use_styling(policy: ColorPolicy, no_color: bool, dumb: bool, terminal: bool) -> bool {
+    if no_color || dumb {
+        return false;
+    }
+    match policy {
+        ColorPolicy::Never => false,
+        ColorPolicy::Auto => terminal,
+        ColorPolicy::Always => true,
+    }
+}
+
 /// Terminal IO with optional ANSI styling.
 pub struct Terminal {
     input: Box<dyn Input>,
@@ -76,11 +91,18 @@ pub struct Terminal {
 }
 
 impl Terminal {
-    pub fn system() -> Self {
+    pub fn system(policy: ColorPolicy) -> Self {
         Self {
             input: Box::new(StdinInput),
             output: Box::new(io::stdout()),
-            styled: Self::auto_style(),
+            styled: use_styling(
+                policy,
+                std::env::var_os("NO_COLOR").is_some(),
+                std::env::var("TERM")
+                    .map(|term| term == "dumb")
+                    .unwrap_or(false),
+                io::stdout().is_terminal(),
+            ),
         }
     }
 
@@ -95,19 +117,6 @@ impl Terminal {
             styled: false,
         };
         (terminal, buffer)
-    }
-
-    fn auto_style() -> bool {
-        if std::env::var_os("NO_COLOR").is_some() {
-            return false;
-        }
-        if std::env::var("TERM")
-            .map(|term| term == "dumb")
-            .unwrap_or(false)
-        {
-            return false;
-        }
-        io::stdout().is_terminal()
     }
 
     fn raw(&mut self, text: &str) -> Result<()> {
@@ -236,5 +245,15 @@ mod tests {
             Some("hola".to_owned())
         );
         assert!(buffer.text().contains(BOLD));
+    }
+
+    #[test]
+    fn styling_policy_precedence() {
+        assert!(use_styling(ColorPolicy::Auto, false, false, true));
+        assert!(!use_styling(ColorPolicy::Auto, false, false, false));
+        assert!(use_styling(ColorPolicy::Always, false, false, false));
+        assert!(!use_styling(ColorPolicy::Never, false, false, true));
+        assert!(!use_styling(ColorPolicy::Always, true, false, true));
+        assert!(!use_styling(ColorPolicy::Always, false, true, true));
     }
 }
