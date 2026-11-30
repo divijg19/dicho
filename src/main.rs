@@ -7,6 +7,7 @@ mod display;
 mod filter;
 mod history;
 mod id;
+mod io;
 mod search;
 mod storage;
 mod vocab;
@@ -25,6 +26,7 @@ fn main() -> Result<()> {
         None => content::load()?,
     };
     let command = cli.command.unwrap_or(Command::Daily);
+    let mut terminal = io::Terminal::system();
 
     match command {
         Command::Daily => {
@@ -35,7 +37,7 @@ fn main() -> Result<()> {
                 let mut rotation = daily_state::Rotation::load()?;
                 let count = rotation.advance(&date)?;
                 if count == 1 {
-                    display::print_entry(daily_entry, "Daily Spanish");
+                    display::print_entry(&mut terminal, daily_entry, "Daily Spanish")?;
                     history::record_daily_if_new(&date, &daily_entry.id)?;
                     rotation.remember(&daily_entry.id)?;
                 } else {
@@ -46,31 +48,31 @@ fn main() -> Result<()> {
                         rotation.recent(),
                         &daily_entry.id,
                     );
-                    display::print_entry(chosen, "Spanish encounter");
+                    display::print_entry(&mut terminal, chosen, "Spanish encounter")?;
                     rotation.remember(&chosen.id)?;
                 }
             } else {
-                display::print_entry(daily_entry, "Daily Spanish");
+                display::print_entry(&mut terminal, daily_entry, "Daily Spanish")?;
                 history::record_daily_if_new(&date, &daily_entry.id)?;
             }
         }
         Command::Repeat => {
             let date = daily::today()?;
             let entry = daily::daily(&entries, &date);
-            display::print_entry(entry, "Daily Spanish");
+            display::print_entry(&mut terminal, entry, "Daily Spanish")?;
             history::record_daily_if_new(&date, &entry.id)?;
         }
         Command::Random => {
             let entry = daily::random(&entries, &daily::today()?);
-            display::print_entry(entry, "Random Spanish");
+            display::print_entry(&mut terminal, entry, "Random Spanish")?;
         }
         Command::Browse { filters } => {
             let found = filter::apply(&entries, &filters)?;
-            print_lines(browse::browse_lines(&found));
+            print_lines(&mut terminal, browse::browse_lines(&found))?;
         }
         Command::Show { id } => {
             let entry = find_entry(&entries, &id)?;
-            display::print_detail(entry);
+            display::print_detail(&mut terminal, entry)?;
 
             let store = vocab::VocabStore::new(vocab::VocabStore::default_path()?);
             let linked: Vec<vocab::VocabItem> = store
@@ -79,18 +81,18 @@ fn main() -> Result<()> {
                 .filter(|item| item.entry_ids.contains(&entry.id))
                 .collect();
             if !linked.is_empty() {
-                println!();
-                println!("Personal vocabulary:");
+                terminal.blank()?;
+                terminal.line("Personal vocabulary:")?;
                 let mut sorted: Vec<&vocab::VocabItem> = linked.iter().collect();
                 sorted.sort_by_key(|item| vocab::sort_key(item));
-                print_lines(sorted.into_iter().map(vocab::line));
+                print_lines(&mut terminal, sorted.into_iter().map(vocab::line))?;
             }
         }
         Command::Categories => {
-            print_lines(browse::category_lines(&entries));
+            print_lines(&mut terminal, browse::category_lines(&entries))?;
         }
         Command::Tags => {
-            print_lines(browse::tag_lines(&entries));
+            print_lines(&mut terminal, browse::tag_lines(&entries))?;
         }
         Command::Search {
             query,
@@ -109,7 +111,7 @@ fn main() -> Result<()> {
                 .map(|(_, entry)| entry.clone())
                 .collect();
             let found = filter::apply(&found, &filters)?;
-            print_lines(browse::browse_lines(&found));
+            print_lines(&mut terminal, browse::browse_lines(&found))?;
         }
         Command::Save { id } => {
             find_entry(&entries, &id)?;
@@ -120,7 +122,7 @@ fn main() -> Result<()> {
                 store.save(&ids)?;
                 history::append(history::EventKind::Save, &id)?;
             }
-            println!("Saved {id}");
+            terminal.line(&format!("Saved {id}"))?;
         }
         Command::Unsave { id } => {
             let store = storage::Store::new(storage::Store::default_path()?);
@@ -129,29 +131,29 @@ fn main() -> Result<()> {
                 ids.remove(position);
                 store.save(&ids)?;
                 history::append(history::EventKind::Unsave, &id)?;
-                println!("Removed {id}");
+                terminal.line(&format!("Removed {id}"))?;
             }
         }
         Command::Saved => {
             let store = storage::Store::new(storage::Store::default_path()?);
             let ids = store.load()?;
             if ids.is_empty() {
-                println!("No saved entries.");
+                terminal.line("No saved entries.")?;
             } else {
                 let found: Vec<Entry> = ids
                     .iter()
                     .filter_map(|id| entries.iter().find(|entry| entry.id == *id))
                     .cloned()
                     .collect();
-                print_lines(browse::browse_lines(&found));
+                print_lines(&mut terminal, browse::browse_lines(&found))?;
             }
         }
         Command::History { limit } => {
             let events = history::recent(limit)?;
             if events.is_empty() {
-                println!("No history yet.");
+                terminal.line("No history yet.")?;
             } else {
-                print_lines(history::lines(&events));
+                print_lines(&mut terminal, history::lines(&events))?;
             }
         }
         Command::Vocab { command } => {
@@ -197,15 +199,15 @@ fn main() -> Result<()> {
                         if changed {
                             let id = item.id.clone();
                             store.save(&items)?;
-                            println!("Updated {id}");
+                            terminal.line(&format!("Updated {id}"))?;
                         } else {
-                            println!("Already have {}", item.id);
+                            terminal.line(&format!("Already have {}", item.id))?;
                         }
                     } else {
                         let id = item.id.clone();
                         items.push(item);
                         store.save(&items)?;
-                        println!("Added {id}");
+                        terminal.line(&format!("Added {id}"))?;
                     }
                 }
                 VocabCommand::List {
@@ -225,9 +227,9 @@ fn main() -> Result<()> {
                     }
                     shown.sort_by_key(|item| vocab::sort_key(item));
                     if shown.is_empty() {
-                        println!("No vocabulary items.");
+                        terminal.line("No vocabulary items.")?;
                     } else {
-                        print_lines(shown.into_iter().map(vocab::line));
+                        print_lines(&mut terminal, shown.into_iter().map(vocab::line))?;
                     }
                 }
                 VocabCommand::Search { query } => {
@@ -237,9 +239,9 @@ fn main() -> Result<()> {
                         .collect();
                     found.sort_by_key(|item| vocab::sort_key(item));
                     if found.is_empty() {
-                        println!("No vocabulary items.");
+                        terminal.line("No vocabulary items.")?;
                     } else {
-                        print_lines(found.into_iter().map(vocab::line));
+                        print_lines(&mut terminal, found.into_iter().map(vocab::line))?;
                     }
                 }
                 VocabCommand::Show { id } => {
@@ -247,7 +249,7 @@ fn main() -> Result<()> {
                         .iter()
                         .find(|item| item.id == id)
                         .ok_or_else(|| anyhow!("no vocabulary item with id '{id}'"))?;
-                    print_lines(vocab::detail_lines(item));
+                    print_lines(&mut terminal, vocab::detail_lines(item))?;
                 }
                 VocabCommand::Edit {
                     id,
@@ -290,7 +292,7 @@ fn main() -> Result<()> {
                         .entry_ids
                         .retain(|entry_id| !remove_entries.contains(entry_id));
                     store.save(&items)?;
-                    println!("Updated {id}");
+                    terminal.line(&format!("Updated {id}"))?;
                 }
                 VocabCommand::Clean => {
                     let before: usize = items.iter().map(|item| item.entry_ids.len()).sum();
@@ -301,17 +303,17 @@ fn main() -> Result<()> {
                     let after: usize = items.iter().map(|item| item.entry_ids.len()).sum();
                     let removed = before - after;
                     if removed == 0 {
-                        println!("No stale references.");
+                        terminal.line("No stale references.")?;
                     } else {
                         store.save(&items)?;
-                        println!("Cleaned {removed} stale references.");
+                        terminal.line(&format!("Cleaned {removed} stale references."))?;
                     }
                 }
                 VocabCommand::Remove { id } => {
                     if let Some(position) = items.iter().position(|item| item.id == id) {
                         items.remove(position);
                         store.save(&items)?;
-                        println!("Removed {id}");
+                        terminal.line(&format!("Removed {id}"))?;
                     }
                 }
                 VocabCommand::Save { id } => {
@@ -320,7 +322,7 @@ fn main() -> Result<()> {
                     {
                         items[position].saved = true;
                         store.save(&items)?;
-                        println!("Saved {id}");
+                        terminal.line(&format!("Saved {id}"))?;
                     }
                 }
                 VocabCommand::Unsave { id } => {
@@ -329,7 +331,7 @@ fn main() -> Result<()> {
                     {
                         items[position].saved = false;
                         store.save(&items)?;
-                        println!("Unsaved {id}");
+                        terminal.line(&format!("Unsaved {id}"))?;
                     }
                 }
             }
@@ -346,8 +348,9 @@ fn find_entry<'a>(entries: &'a [Entry], id: &str) -> Result<&'a Entry> {
         .ok_or_else(|| anyhow!("no entry with id '{id}'"))
 }
 
-fn print_lines(lines: impl IntoIterator<Item = String>) {
+fn print_lines(terminal: &mut io::Terminal, lines: impl IntoIterator<Item = String>) -> Result<()> {
     for line in lines {
-        println!("{line}");
+        terminal.line(&line)?;
     }
+    Ok(())
 }

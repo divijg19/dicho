@@ -4,7 +4,7 @@ A Spanish language companion for your terminal.
 
 `dicho` is a local-first, offline-capable command-line tool whose purpose is to make Spanish a recurring part of everyday computing. It combines curated expressions and literature, a personal vocabulary collection, learning history, linguistic analysis, and personalised content discovery.
 
-> Status: v0.4.3. The default command offers one focused encounter per call, with selectable content sources and a broader content library. Translations are drafts awaiting review.
+> Status: v0.4.4. The CLI now has an injectable terminal layer that keeps output plain when redirected and supports NO_COLOR. Translations are drafts awaiting review.
 
 ## Principles
 
@@ -28,7 +28,7 @@ uv run --project python python -m dicho_data regenerate               # regenera
 uv run --project python python -m dicho_data stats                    # corpus statistics
 ```
 
-The default command shows one Spanish entry, its English translation, its category, and a featured vocabulary item. The first call on a UTC date shows the deterministic daily entry. Later calls show a rotating entry that avoids the last ten seen items. The date is UTC, so the daily entry changes at 00:00 UTC rather than local midnight. Provenance such as source, licence, and tags appears in `show` and structured views, not in the default encounter.
+The default command shows one Spanish entry, its English translation, its category, and a featured vocabulary item. The first call on a UTC date shows the deterministic daily entry. Later calls show a rotating entry that avoids the last ten seen items. The date is UTC, so the daily entry changes at 00:00 UTC rather than local midnight. Provenance such as source, licence, and tags appears in `show` and structured views, not in the default encounter. Headings are styled only on a real terminal. Output is plain when redirected, when `TERM` is `dumb`, or when `NO_COLOR` is set.
 
 ## Commands
 
