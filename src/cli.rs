@@ -116,7 +116,9 @@ pub struct Filters {
 
 #[derive(Debug, Clone, Subcommand)]
 pub enum Command {
-    /// Show today's entry (the default command)
+    /// Start or restart today's lesson
+    Lesson,
+    /// Show today's entry without a prompt
     Daily,
     /// Show a random entry
     Random,
@@ -184,7 +186,7 @@ mod tests {
     }
 
     #[test]
-    fn root_command_uses_daily() {
+    fn root_has_no_explicit_command() {
         let cli = Cli::try_parse_from(["dicho"]).expect("root command should parse");
         assert!(cli.command.is_none());
     }
@@ -192,6 +194,7 @@ mod tests {
     #[test]
     fn subcommands_parse() {
         for name in [
+            "lesson",
             "daily",
             "random",
             "repeat",

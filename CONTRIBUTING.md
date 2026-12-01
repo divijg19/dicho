@@ -2,7 +2,7 @@
 
 ## Branches
 
-Development happens on version side branches off `main`, named by minor version: `v0.0.x`, `v0.1.x`, and so on through `v0.9.x`. The `v0.0.x` branch holds the foundation.
+Development happens on version side branches off `main`, named by minor version: `v0.0.x`, `v0.1.x`, and so on. The `v0.0.x` branch holds the foundation.
 
 ## Releases
 

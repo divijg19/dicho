@@ -4,7 +4,7 @@ A Spanish language companion for your terminal.
 
 `dicho` is a local-first, offline-capable command-line tool whose purpose is to make Spanish a recurring part of everyday computing. It combines curated expressions and literature, a personal vocabulary collection, learning history, linguistic analysis, and personalised content discovery.
 
-> Status: v0.4.6. Command handlers and CLI integration tests are split into focused modules ahead of interactive lessons. Translations are drafts awaiting review.
+> Status: v0.5.0. The daily read lesson is available. Translations are drafts awaiting review.
 
 ## Principles
 
@@ -18,7 +18,8 @@ A Spanish language companion for your terminal.
 ## Quick start
 
 ```sh
-cargo run                                                            # today's entry
+cargo run                                                            # today's lesson, then rotating encounters
+cargo run -- daily                                                   # today's entry without a prompt
 cargo run -- random                                                  # a random entry
 cargo run -- repeat                                                  # today's entry again
 cargo test                                                           # Rust tests
@@ -28,15 +29,18 @@ uv run --project python python -m dicho_data regenerate               # regenera
 uv run --project python python -m dicho_data stats                    # corpus statistics
 ```
 
-The default command shows one Spanish entry, its English translation, its category, and a featured vocabulary item. The first call on a UTC date shows the deterministic daily entry. Later calls show a rotating entry that avoids the last ten seen items. The date is UTC, so the daily entry changes at 00:00 UTC rather than local midnight. Provenance such as source, licence, and tags appears in `show` and structured views, not in the default encounter. Headings are styled only on a real terminal. Output is plain when redirected, when `TERM` is `dumb`, or when `NO_COLOR` is set. A minimal config file at `~/.config/dicho/config.json` can set `color` to `auto`, `always`, or `never`, and can set a default `source` path. `DICHO_CONFIG_DIR` and `XDG_CONFIG_HOME` override the config location. `NO_COLOR` and dumb terminals still force plain output.
+When stdin and stdout are terminals, `dicho` starts a read lesson with one Spanish entry, its English translation, and featured vocabulary. Press Enter to finish or type `q` to leave it incomplete. An incomplete lesson restarts from the beginning on the next invocation. After completion, bare `dicho` shows rotating encounters that avoid the last ten seen items. Progress is tracked locally in `lessons.json` under the data directory, per UTC date and content source. `dicho lesson` runs the lesson explicitly and accepts piped input.
+
+With redirected input or output, bare `dicho` runs without a prompt: the first encounter on a UTC date shows the deterministic daily entry, and later encounters rotate. The daily entry changes at 00:00 UTC. Provenance such as source, licence, and tags appears in `show` and structured views. The config file at `~/.config/dicho/config.json` can set `color` to `auto`, `always`, or `never`, and can set a default `source` path. `DICHO_CONFIG_DIR` and `XDG_CONFIG_HOME` override the config location. In `auto`, redirected output is plain. `NO_COLOR` and `TERM=dumb` always disable styling.
 
 ## Commands
 
 | Command | Description |
 | --- | --- |
 | `dicho --source <path>` | Use a curated JSONL file instead of the embedded collection |
-| `dicho` | Show today's entry, then rotating entries on later calls |
-| `dicho daily` | Show today's entry |
+| `dicho` | Start today's lesson in a terminal, then show rotating encounters after completion |
+| `dicho lesson` | Start or restart today's lesson |
+| `dicho daily` | Show today's entry without a prompt |
 | `dicho random` | Show a random entry, never today's entry |
 | `dicho repeat` | Show today's entry again |
 | `dicho browse` | List all entries in compact form |

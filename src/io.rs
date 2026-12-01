@@ -3,14 +3,11 @@
 //! Production uses stdin and stdout. Tests use scripted lines and a shared
 //! buffer so prompts and rendering can be verified without a terminal.
 //!
-//! Prompt and scripted helpers are prepared here for the interactive modes
-//! planned in v0.5, so they are intentionally unused by current commands.
-#![allow(dead_code)]
-
-use std::cell::RefCell;
-use std::collections::VecDeque;
 use std::io::{self, IsTerminal, Write};
+#[cfg(test)]
 use std::rc::Rc;
+#[cfg(test)]
+use std::{cell::RefCell, collections::VecDeque};
 
 use anyhow::Result;
 
@@ -39,10 +36,12 @@ impl Input for StdinInput {
     }
 }
 
+#[cfg(test)]
 struct ScriptedInput {
     lines: VecDeque<String>,
 }
 
+#[cfg(test)]
 impl Input for ScriptedInput {
     fn read_line(&mut self) -> Result<Option<String>> {
         Ok(self.lines.pop_front())
@@ -51,14 +50,17 @@ impl Input for ScriptedInput {
 
 /// A byte buffer that can be inspected after rendering.
 #[derive(Clone)]
+#[cfg(test)]
 pub struct SharedBuffer(Rc<RefCell<Vec<u8>>>);
 
+#[cfg(test)]
 impl SharedBuffer {
     pub fn text(&self) -> String {
         String::from_utf8_lossy(&self.0.borrow()).into_owned()
     }
 }
 
+#[cfg(test)]
 impl Write for SharedBuffer {
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
         self.0.borrow_mut().extend_from_slice(bytes);
@@ -91,6 +93,10 @@ pub struct Terminal {
 }
 
 impl Terminal {
+    pub fn is_interactive() -> bool {
+        io::stdin().is_terminal() && io::stdout().is_terminal()
+    }
+
     pub fn system(policy: ColorPolicy) -> Self {
         Self {
             input: Box::new(StdinInput),
@@ -107,6 +113,7 @@ impl Terminal {
     }
 
     /// Build a terminal from scripted lines and capture its output.
+    #[cfg(test)]
     pub fn scripted(lines: &[&str]) -> (Self, SharedBuffer) {
         let buffer = SharedBuffer(Rc::new(RefCell::new(Vec::new())));
         let terminal = Self {
