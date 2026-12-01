@@ -36,6 +36,8 @@ mod configuration;
 mod daily;
 #[path = "cli/discovery.rs"]
 mod discovery;
+#[path = "cli/lesson.rs"]
+mod lesson;
 #[path = "cli/saved_history.rs"]
 mod saved_history;
 #[path = "cli/vocabulary.rs"]

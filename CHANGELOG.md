@@ -154,4 +154,10 @@
 - Separate entry and vocabulary command handlers without changing command output or local state.
 - Split CLI integration tests into focused suites with shared test helpers.
 
+## v0.5.0: Daily read lesson
+
+- Start a daily read lesson from an interactive bare invocation or `dicho lesson`.
+- Complete the lesson with Enter or quit and restart from the beginning later.
+- Track completion locally per UTC date and content source. Keep bare invocations noninteractive when input or output is redirected.
+
 Version milestones are tracked here until tagging begins at v0.3.x.

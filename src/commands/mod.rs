@@ -1,5 +1,8 @@
 mod entries;
+mod lesson;
 mod vocabulary;
+
+use std::path::Path;
 
 use anyhow::{Result, anyhow};
 
@@ -8,14 +11,17 @@ use crate::content::Entry;
 use crate::io::Terminal;
 
 pub fn run(
-    command: Command,
-    is_root: bool,
+    command: Option<Command>,
+    source: Option<&Path>,
     entries: &[Entry],
     terminal: &mut Terminal,
 ) -> Result<()> {
     match command {
-        Command::Vocab { command } => vocabulary::run(command, entries, terminal),
-        command => entries::run(command, is_root, entries, terminal),
+        None if Terminal::is_interactive() => lesson::run(source, entries, terminal, true),
+        None => entries::encounter(entries, terminal, false),
+        Some(Command::Lesson) => lesson::run(source, entries, terminal, false),
+        Some(Command::Vocab { command }) => vocabulary::run(command, entries, terminal),
+        Some(command) => entries::run(command, entries, terminal),
     }
 }
 

@@ -1,0 +1,129 @@
+use super::*;
+
+#[test]
+fn interrupted_lesson_restarts_until_completed() {
+    let dir = temp_data_dir("lesson-restart");
+    let first = dicho()
+        .env("DICHO_DATA_DIR", &dir)
+        .arg("lesson")
+        .write_stdin("q\n")
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("Daily Spanish lesson"))
+        .stdout(predicate::str::contains("Lesson complete.").not());
+    let pending = fs::read(dir.join("lessons.json")).expect("lesson state");
+    let second = dicho()
+        .env("DICHO_DATA_DIR", &dir)
+        .arg("lesson")
+        .write_stdin("")
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("Lesson complete.").not());
+    assert!(
+        second
+            .get_output()
+            .stdout
+            .starts_with(&first.get_output().stdout)
+    );
+    assert_eq!(fs::read(dir.join("lessons.json")).unwrap(), pending);
+
+    dicho()
+        .env("DICHO_DATA_DIR", &dir)
+        .arg("lesson")
+        .write_stdin("\n")
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("Lesson complete."));
+    dicho()
+        .env("DICHO_DATA_DIR", &dir)
+        .arg("lesson")
+        .assert()
+        .success()
+        .stdout("Today's lesson is already complete.\n");
+    assert!(!dir.join("daily-state.json").exists());
+    assert!(!dir.join("history.jsonl").exists());
+    fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn lesson_state_is_separate_for_each_content_source() {
+    let dir = temp_data_dir("lesson-sources");
+    let first = dir.join("first.jsonl");
+    let second = dir.join("second.jsonl");
+    write_source(&first, "first-entry");
+    write_source(&second, "first-entry");
+
+    dicho()
+        .env("DICHO_DATA_DIR", &dir)
+        .arg("lesson")
+        .write_stdin("\n")
+        .assert()
+        .success();
+    dicho()
+        .env("DICHO_DATA_DIR", &dir)
+        .arg("lesson")
+        .arg("--source")
+        .arg(&first)
+        .write_stdin("\n")
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("Custom phrase."))
+        .stdout(predicate::str::contains("Lesson complete."));
+    dicho()
+        .env("DICHO_DATA_DIR", &dir)
+        .arg("lesson")
+        .arg("--source")
+        .arg(&second)
+        .write_stdin("")
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("Custom phrase."))
+        .stdout(predicate::str::contains("Lesson complete.").not());
+    fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn a_removed_entry_is_replaced_without_inheriting_completion() {
+    let dir = temp_data_dir("lesson-replace");
+    let source = dir.join("collection.jsonl");
+    write_source(&source, "first-entry");
+    dicho()
+        .env("DICHO_DATA_DIR", &dir)
+        .arg("lesson")
+        .arg("--source")
+        .arg(&source)
+        .write_stdin("\n")
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("Lesson complete."));
+
+    write_source(&source, "replacement-entry");
+    dicho()
+        .env("DICHO_DATA_DIR", &dir)
+        .arg("lesson")
+        .arg("--source")
+        .arg(&source)
+        .write_stdin("")
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("Press Enter to finish"))
+        .stdout(predicate::str::contains("Lesson complete.").not());
+    let state = fs::read_to_string(dir.join("lessons.json")).expect("lesson state");
+    assert!(state.contains("replacement-entry"));
+    assert!(!state.contains("first-entry"));
+    fs::remove_dir_all(&dir).ok();
+}
+
+fn write_source(path: &std::path::Path, id: &str) {
+    let entry = serde_json::json!({
+        "id": id,
+        "es": "Custom phrase.",
+        "en": "Custom translation.",
+        "category": "useful_sentence",
+        "source": "Test source",
+        "license": "Public domain",
+        "translation_status": "draft",
+        "vocabulary": [{"term": "phrase", "meaning": "phrase"}]
+    });
+    fs::write(path, format!("{entry}\n")).expect("source should be written");
+}

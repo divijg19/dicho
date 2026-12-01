@@ -6,41 +6,30 @@ use crate::{browse, daily, daily_state, display, filter, history, io, search, st
 
 use super::{find_entry, print_lines};
 
-pub fn run(
-    command: Command,
-    is_root: bool,
+pub(super) fn encounter(
     entries: &[Entry],
     terminal: &mut io::Terminal,
+    after_lesson: bool,
 ) -> Result<()> {
-    match command {
-        Command::Daily => {
-            let date = daily::today()?;
-            let daily_entry = daily::daily(entries, &date);
+    let date = daily::today()?;
+    let daily_entry = daily::daily(entries, &date);
+    let mut rotation = daily_state::Rotation::load()?;
+    let count = rotation.advance(&date)?;
+    if count == 1 && !after_lesson {
+        display::print_entry(terminal, daily_entry, "Daily Spanish")?;
+        history::record_daily_if_new(&date, &daily_entry.id)?;
+        rotation.remember(&daily_entry.id)
+    } else {
+        let chosen =
+            daily::rotating_excluding(entries, &date, count, rotation.recent(), &daily_entry.id);
+        display::print_entry(terminal, chosen, "Spanish encounter")?;
+        rotation.remember(&chosen.id)
+    }
+}
 
-            if is_root {
-                let mut rotation = daily_state::Rotation::load()?;
-                let count = rotation.advance(&date)?;
-                if count == 1 {
-                    display::print_entry(terminal, daily_entry, "Daily Spanish")?;
-                    history::record_daily_if_new(&date, &daily_entry.id)?;
-                    rotation.remember(&daily_entry.id)?;
-                } else {
-                    let chosen = daily::rotating_excluding(
-                        entries,
-                        &date,
-                        count,
-                        rotation.recent(),
-                        &daily_entry.id,
-                    );
-                    display::print_entry(terminal, chosen, "Spanish encounter")?;
-                    rotation.remember(&chosen.id)?;
-                }
-            } else {
-                display::print_entry(terminal, daily_entry, "Daily Spanish")?;
-                history::record_daily_if_new(&date, &daily_entry.id)?;
-            }
-        }
-        Command::Repeat => {
+pub(super) fn run(command: Command, entries: &[Entry], terminal: &mut io::Terminal) -> Result<()> {
+    match command {
+        Command::Daily | Command::Repeat => {
             let date = daily::today()?;
             let entry = daily::daily(entries, &date);
             display::print_entry(terminal, entry, "Daily Spanish")?;
@@ -140,7 +129,9 @@ pub fn run(
                 print_lines(terminal, history::lines(&events))?;
             }
         }
-        Command::Vocab { .. } => unreachable!("vocabulary commands have their own handler"),
+        Command::Lesson | Command::Vocab { .. } => {
+            unreachable!("lesson and vocabulary commands have their own handlers")
+        }
     }
     Ok(())
 }

@@ -1,7 +1,7 @@
 use super::*;
 
 #[test]
-fn root_command_shows_a_daily_entry() {
+fn redirected_root_shows_a_daily_entry_without_starting_a_lesson() {
     let dir = temp_data_dir("root-first");
     let output = dicho()
         .env("DICHO_DATA_DIR", &dir)
@@ -16,6 +16,8 @@ fn root_command_shows_a_daily_entry() {
     assert!(!text.contains("Source:"));
     assert!(!text.contains("License:"));
     assert!(!text.contains("Tags:"));
+    assert!(!text.contains("Press Enter"));
+    assert!(!dir.join("lessons.json").exists());
     fs::remove_dir_all(&dir).ok();
 }
 
