@@ -1,0 +1,188 @@
+use anyhow::{Result, anyhow};
+
+use crate::cli::VocabCommand;
+use crate::content::Entry;
+use crate::{daily, io, vocab};
+
+use super::{find_entry, print_lines};
+
+pub fn run(command: VocabCommand, entries: &[Entry], terminal: &mut io::Terminal) -> Result<()> {
+    let store = vocab::VocabStore::new(vocab::VocabStore::default_path()?);
+    let mut items = store.load()?;
+    match command {
+        VocabCommand::Add {
+            term,
+            meaning,
+            example,
+            notes,
+            entry_ids,
+        } => {
+            for id in &entry_ids {
+                find_entry(entries, id)?;
+            }
+            let item = vocab::VocabItem::new(
+                term,
+                meaning,
+                example,
+                notes,
+                entry_ids,
+                daily::timestamp()?,
+            );
+            if let Some(position) = items.iter().position(|existing| existing.id == item.id) {
+                let mut changed = false;
+                for id in &item.entry_ids {
+                    if !items[position].entry_ids.contains(id) {
+                        items[position].entry_ids.push(id.clone());
+                        changed = true;
+                    }
+                }
+                if items[position].example.is_none() && item.example.is_some() {
+                    items[position].example = item.example.clone();
+                    changed = true;
+                }
+                if items[position].notes.is_none() && item.notes.is_some() {
+                    items[position].notes = item.notes.clone();
+                    changed = true;
+                }
+                if changed {
+                    let id = item.id.clone();
+                    store.save(&items)?;
+                    terminal.line(&format!("Updated {id}"))?;
+                } else {
+                    terminal.line(&format!("Already have {}", item.id))?;
+                }
+            } else {
+                let id = item.id.clone();
+                items.push(item);
+                store.save(&items)?;
+                terminal.line(&format!("Added {id}"))?;
+            }
+        }
+        VocabCommand::List {
+            search,
+            saved,
+            entry,
+        } => {
+            let mut shown: Vec<&vocab::VocabItem> = items.iter().collect();
+            if let Some(query) = search {
+                shown.retain(|item| vocab::matches(item, &query));
+            }
+            if saved {
+                shown.retain(|item| item.saved);
+            }
+            if let Some(entry) = entry {
+                shown.retain(|item| item.entry_ids.iter().any(|id| id == &entry));
+            }
+            shown.sort_by_key(|item| vocab::sort_key(item));
+            if shown.is_empty() {
+                terminal.line("No vocabulary items.")?;
+            } else {
+                print_lines(terminal, shown.into_iter().map(vocab::line))?;
+            }
+        }
+        VocabCommand::Search { query } => {
+            let mut found: Vec<&vocab::VocabItem> = items
+                .iter()
+                .filter(|item| vocab::matches(item, &query))
+                .collect();
+            found.sort_by_key(|item| vocab::sort_key(item));
+            if found.is_empty() {
+                terminal.line("No vocabulary items.")?;
+            } else {
+                print_lines(terminal, found.into_iter().map(vocab::line))?;
+            }
+        }
+        VocabCommand::Show { id } => {
+            let item = items
+                .iter()
+                .find(|item| item.id == id)
+                .ok_or_else(|| anyhow!("no vocabulary item with id '{id}'"))?;
+            print_lines(terminal, vocab::detail_lines(item))?;
+        }
+        VocabCommand::Edit {
+            id,
+            meaning,
+            example,
+            notes,
+            clear_example,
+            clear_notes,
+            add_entries,
+            remove_entries,
+        } => {
+            for entry_id in &add_entries {
+                find_entry(entries, entry_id)?;
+            }
+            let position = items
+                .iter()
+                .position(|item| item.id == id)
+                .ok_or_else(|| anyhow!("no vocabulary item with id '{id}'"))?;
+            if let Some(value) = meaning {
+                items[position].meaning = value;
+            }
+            if let Some(value) = example {
+                items[position].example = Some(value);
+            }
+            if let Some(value) = notes {
+                items[position].notes = Some(value);
+            }
+            if clear_example {
+                items[position].example = None;
+            }
+            if clear_notes {
+                items[position].notes = None;
+            }
+            for entry_id in add_entries {
+                if !items[position].entry_ids.contains(&entry_id) {
+                    items[position].entry_ids.push(entry_id);
+                }
+            }
+            items[position]
+                .entry_ids
+                .retain(|entry_id| !remove_entries.contains(entry_id));
+            store.save(&items)?;
+            terminal.line(&format!("Updated {id}"))?;
+        }
+        VocabCommand::Clean => {
+            let before: usize = items.iter().map(|item| item.entry_ids.len()).sum();
+            for item in &mut items {
+                item.entry_ids
+                    .retain(|entry_id| entries.iter().any(|entry| entry.id == *entry_id));
+            }
+            let after: usize = items.iter().map(|item| item.entry_ids.len()).sum();
+            let removed = before - after;
+            if removed == 0 {
+                terminal.line("No stale references.")?;
+            } else {
+                store.save(&items)?;
+                terminal.line(&format!("Cleaned {removed} stale references."))?;
+            }
+        }
+        VocabCommand::Remove { id } => {
+            if let Some(position) = items.iter().position(|item| item.id == id) {
+                items.remove(position);
+                store.save(&items)?;
+                terminal.line(&format!("Removed {id}"))?;
+            }
+        }
+        VocabCommand::Save { id } => {
+            if let Some(position) = items.iter().position(|item| item.id == id)
+                && !items[position].saved
+            {
+                items[position].saved = true;
+                store.save(&items)?;
+                terminal.line(&format!("Saved {id}"))?;
+            }
+        }
+        VocabCommand::Unsave { id } => {
+            if let Some(position) = items.iter().position(|item| item.id == id)
+                && items[position].saved
+            {
+                items[position].saved = false;
+                store.save(&items)?;
+                terminal.line(&format!("Unsaved {id}"))?;
+            }
+        }
+    }
+
+    Ok(())
+}
