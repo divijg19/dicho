@@ -148,4 +148,10 @@
 - Move saved entries, personal vocabulary, and daily rotation onto the shared helper.
 - Test config parsing, missing optional fields, and version rejection.
 
+## v0.4.6: Command and test architecture
+
+- Keep CLI parsing, configuration, content loading, and terminal setup in the entry point.
+- Separate entry and vocabulary command handlers without changing command output or local state.
+- Split CLI integration tests into focused suites with shared test helpers.
+
 Version milestones are tracked here until tagging begins at v0.3.x.
