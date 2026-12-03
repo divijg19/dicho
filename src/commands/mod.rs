@@ -17,9 +17,9 @@ pub fn run(
     terminal: &mut Terminal,
 ) -> Result<()> {
     match command {
-        None if Terminal::is_interactive() => lesson::run(source, entries, terminal, true),
+        None if Terminal::is_interactive() => lesson::run(source, entries, terminal, true, None),
         None => entries::encounter(entries, terminal, false),
-        Some(Command::Lesson) => lesson::run(source, entries, terminal, false),
+        Some(Command::Lesson { mode }) => lesson::run(source, entries, terminal, false, mode),
         Some(Command::Vocab { command }) => vocabulary::run(command, entries, terminal),
         Some(command) => entries::run(command, entries, terminal),
     }

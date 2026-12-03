@@ -4,7 +4,7 @@ A Spanish language companion for your terminal.
 
 `dicho` is a local-first, offline-capable command-line tool whose purpose is to make Spanish a recurring part of everyday computing. It combines curated expressions and literature, a personal vocabulary collection, learning history, linguistic analysis, and personalised content discovery.
 
-> Status: v0.5.0. The daily read lesson is available. Translations are drafts awaiting review.
+> Status: v0.5.1. Daily lessons support read and translation recall modes. Translations are drafts awaiting review.
 
 ## Principles
 
@@ -29,7 +29,9 @@ uv run --project python python -m dicho_data regenerate               # regenera
 uv run --project python python -m dicho_data stats                    # corpus statistics
 ```
 
-When stdin and stdout are terminals, `dicho` starts a read lesson with one Spanish entry, its English translation, and featured vocabulary. Press Enter to finish or type `q` to leave it incomplete. An incomplete lesson restarts from the beginning on the next invocation. After completion, bare `dicho` shows rotating encounters that avoid the last ten seen items. Progress is tracked locally in `lessons.json` under the data directory, per UTC date and content source. `dicho lesson` runs the lesson explicitly and accepts piped input.
+When stdin and stdout are terminals, `dicho` opens today's lesson. In read mode it shows one Spanish entry, its English translation, and featured vocabulary. Press Enter to finish or type `q` to leave it incomplete. After completion, bare `dicho` shows rotating encounters that avoid the last ten seen items. Progress is tracked locally in `lessons.json` under the data directory, per UTC date and content source. `dicho lesson` runs the lesson explicitly and accepts piped input.
+
+Start in recall mode with `dicho lesson --mode recall`. Read the English prompt, write the Spanish entry, and compare your answer with the reference. The comparison ignores case and spacing; different wording can still be valid. Read is the default for a new lesson. Bare `dicho` in a terminal and `dicho lesson` both restart unfinished lessons in their saved mode. Choose a mode before starting; it cannot be changed while that lesson is in progress.
 
 With redirected input or output, bare `dicho` runs without a prompt: the first encounter on a UTC date shows the deterministic daily entry, and later encounters rotate. The daily entry changes at 00:00 UTC. Provenance such as source, licence, and tags appears in `show` and structured views. The config file at `~/.config/dicho/config.json` can set `color` to `auto`, `always`, or `never`, and can set a default `source` path. `DICHO_CONFIG_DIR` and `XDG_CONFIG_HOME` override the config location. In `auto`, redirected output is plain. `NO_COLOR` and `TERM=dumb` always disable styling.
 
@@ -39,7 +41,7 @@ With redirected input or output, bare `dicho` runs without a prompt: the first e
 | --- | --- |
 | `dicho --source <path>` | Use a curated JSONL file instead of the embedded collection |
 | `dicho` | Start today's lesson in a terminal, then show rotating encounters after completion |
-| `dicho lesson` | Start or restart today's lesson |
+| `dicho lesson [--mode read\|recall]` | Start a lesson in the chosen mode or restart it in the saved mode |
 | `dicho daily` | Show today's entry without a prompt |
 | `dicho random` | Show a random entry, never today's entry |
 | `dicho repeat` | Show today's entry again |
