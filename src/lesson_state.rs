@@ -3,6 +3,7 @@ use std::fs::{self, File, OpenOptions};
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
+use clap::ValueEnum;
 use serde::{Deserialize, Serialize};
 
 use crate::content::Entry;
@@ -10,16 +11,18 @@ use crate::storage::{load_versioned, save_versioned};
 
 const STATE_VERSION: u32 = 1;
 
-#[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, ValueEnum)]
 #[serde(rename_all = "snake_case")]
-enum Mode {
+pub enum LessonMode {
+    #[default]
     Read,
+    Recall,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Lesson {
     pub entry_id: String,
-    mode: Mode,
+    pub mode: LessonMode,
     pub completed: bool,
 }
 
@@ -59,20 +62,37 @@ impl LessonStore {
         })
     }
 
-    pub fn start<'a>(&self, entries: &'a [Entry]) -> Result<(Lesson, &'a Entry)> {
+    pub fn start<'a>(
+        &self,
+        entries: &'a [Entry],
+        requested_mode: Option<LessonMode>,
+    ) -> Result<(Lesson, &'a Entry)> {
         let _lock = self.lock()?;
         let mut state: LessonState = load_versioned(&self.path, STATE_VERSION)?;
         let lessons = state.days.entry(self.date.clone()).or_default();
-        if let Some(lesson) = lessons.get(&self.source)
-            && let Some(entry) = entries.iter().find(|entry| entry.id == lesson.entry_id)
-        {
-            return Ok((lesson.clone(), entry));
+        let saved = lessons.get(&self.source);
+        if let Some(lesson) = saved {
+            if !lesson.completed && requested_mode.is_some_and(|mode| mode != lesson.mode) {
+                let mode = lesson
+                    .mode
+                    .to_possible_value()
+                    .expect("lesson mode has a CLI name");
+                bail!(
+                    "Today's lesson is already in {} mode. Run 'dicho lesson' to restart it.",
+                    mode.get_name()
+                );
+            }
+            if let Some(entry) = entries.iter().find(|entry| entry.id == lesson.entry_id) {
+                return Ok((lesson.clone(), entry));
+            }
         }
 
         let entry = crate::daily::daily(entries, &self.date);
         let lesson = Lesson {
             entry_id: entry.id.clone(),
-            mode: Mode::Read,
+            mode: requested_mode
+                .or(saved.map(|lesson| lesson.mode))
+                .unwrap_or_default(),
             completed: false,
         };
         lessons.insert(self.source.clone(), lesson.clone());
@@ -120,6 +140,30 @@ mod tests {
     use crate::content;
 
     #[test]
+    fn version_one_read_lesson_preserves_mode_and_completion() {
+        let dir = std::env::temp_dir().join(format!("dicho-lesson-legacy-{}", std::process::id()));
+        let entries = content::load().expect("embedded content");
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(
+            dir.join("lessons.json"),
+            serde_json::json!({
+                "version": 1,
+                "days": {"2026-12-01": {"embedded": {
+                    "entry_id": entries[0].id, "mode": "read", "completed": true
+                }}}
+            })
+            .to_string(),
+        )
+        .unwrap();
+        let store = LessonStore::new(&dir, "2026-12-01".to_owned(), None).unwrap();
+        let (lesson, entry) = store.start(&entries, Some(LessonMode::Recall)).unwrap();
+        assert_eq!(entry.id, entries[0].id);
+        assert_eq!(lesson.mode, LessonMode::Read);
+        assert!(lesson.completed);
+        fs::remove_dir_all(dir).ok();
+    }
+
+    #[test]
     fn completion_after_midnight_applies_only_to_the_start_date() {
         let dir =
             std::env::temp_dir().join(format!("dicho-lesson-rollover-{}", std::process::id()));
@@ -127,13 +171,13 @@ mod tests {
         let first = LessonStore::new(&dir, "2026-12-01".to_owned(), None).unwrap();
         let next = LessonStore::new(&dir, "2026-12-02".to_owned(), None).unwrap();
 
-        let (started, _) = first.start(&entries).unwrap();
-        next.start(&entries).unwrap();
+        let (started, _) = first.start(&entries, None).unwrap();
+        next.start(&entries, None).unwrap();
         first.complete(&started).unwrap();
         first.complete(&started).unwrap();
 
-        assert!(first.start(&entries).unwrap().0.completed);
-        assert!(!next.start(&entries).unwrap().0.completed);
+        assert!(first.start(&entries, None).unwrap().0.completed);
+        assert!(!next.start(&entries, None).unwrap().0.completed);
         fs::remove_dir_all(dir).ok();
     }
 }

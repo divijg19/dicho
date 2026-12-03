@@ -160,4 +160,9 @@
 - Complete the lesson with Enter or quit and restart from the beginning later.
 - Track completion locally per UTC date and content source. Keep bare invocations noninteractive when input or output is redirected.
 
+## v0.5.1: Translation recall lessons
+
+- Add `dicho lesson --mode recall` to prompt in English and reveal the Spanish reference after an answer.
+- Restart unfinished lessons in their saved mode and preserve existing read lesson records.
+
 Version milestones are tracked here until tagging begins at v0.3.x.

@@ -49,10 +49,17 @@ fn random_command_shows_an_entry() {
 
 #[test]
 fn random_does_not_repeat_todays_entry() {
-    let daily = dicho().output().expect("command should run");
+    let dir = temp_data_dir("random-versus-daily");
+    let daily = dicho()
+        .env("DICHO_DATA_DIR", &dir)
+        .arg("daily")
+        .output()
+        .expect("command should run");
     let random = dicho().arg("random").output().expect("command should run");
+    assert!(daily.status.success());
     assert!(random.status.success());
     assert_ne!(spanish_line(&daily.stdout), spanish_line(&random.stdout));
+    fs::remove_dir_all(dir).ok();
 }
 
 fn spanish_line(output: &[u8]) -> String {

@@ -2,6 +2,8 @@ use std::path::PathBuf;
 
 use clap::{Args, Parser, Subcommand};
 
+use crate::lesson_state::LessonMode;
+
 #[derive(Debug, Parser)]
 #[command(name = "dicho", version, about)]
 pub struct Cli {
@@ -117,7 +119,11 @@ pub struct Filters {
 #[derive(Debug, Clone, Subcommand)]
 pub enum Command {
     /// Start or restart today's lesson
-    Lesson,
+    Lesson {
+        /// Choose the mode when starting a new lesson
+        #[arg(long, value_enum)]
+        mode: Option<LessonMode>,
+    },
     /// Show today's entry without a prompt
     Daily,
     /// Show a random entry

@@ -129,7 +129,7 @@ pub(super) fn run(command: Command, entries: &[Entry], terminal: &mut io::Termin
                 print_lines(terminal, history::lines(&events))?;
             }
         }
-        Command::Lesson | Command::Vocab { .. } => {
+        Command::Lesson { .. } | Command::Vocab { .. } => {
             unreachable!("lesson and vocabulary commands have their own handlers")
         }
     }

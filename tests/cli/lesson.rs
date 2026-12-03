@@ -1,6 +1,59 @@
 use super::*;
 
 #[test]
+fn recall_resumes_the_saved_mode_and_reveals_reference_only_after_an_answer() {
+    let dir = temp_data_dir("recall-restart");
+    let source = dir.join("collection.jsonl");
+    write_source(&source, "recall-entry");
+    let lesson = || {
+        let mut command = dicho();
+        command
+            .env("DICHO_DATA_DIR", &dir)
+            .args(["lesson", "--source"])
+            .arg(&source);
+        command
+    };
+    let spanish = predicate::str::contains("Custom phrase.");
+    lesson()
+        .args(["--mode", "recall"])
+        .write_stdin("q\n")
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("Custom translation."))
+        .stdout(predicate::str::contains("Translation status: draft"))
+        .stdout(spanish.clone().not());
+    let path = dir.join("lessons.json");
+    let pending = fs::read(&path).expect("saved recall lesson");
+    lesson()
+        .args(["--mode", "read"])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("already in recall mode"));
+    lesson()
+        .write_stdin("\n")
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("Write the Spanish entry").count(2))
+        .stdout(spanish.not());
+    assert_eq!(fs::read(&path).unwrap(), pending);
+
+    let answer = "Different wording.";
+    lesson()
+        .write_stdin(format!("{answer}\n"))
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("Other wording may also be valid."))
+        .stdout(predicate::str::contains("Reference: Custom phrase."))
+        .stdout(predicate::str::contains("Lesson complete."));
+    assert!(!fs::read_to_string(path).unwrap().contains(answer));
+    lesson()
+        .assert()
+        .success()
+        .stdout("Today's lesson is already complete.\n");
+    fs::remove_dir_all(dir).ok();
+}
+
+#[test]
 fn interrupted_lesson_restarts_until_completed() {
     let dir = temp_data_dir("lesson-restart");
     let first = dicho()
