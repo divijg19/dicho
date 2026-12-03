@@ -165,4 +165,9 @@
 - Add `dicho lesson --mode recall` to prompt in English and reveal the Spanish reference after an answer.
 - Restart unfinished lessons in their saved mode and preserve existing read lesson records.
 
+## v0.5.2: Featured vocabulary lessons
+
+- Add `dicho lesson --mode vocabulary` to show the featured term in its Spanish entry and reveal the curated gloss after an answer.
+- Restart unfinished vocabulary lessons in their saved mode without recording answers or changing personal vocabulary.
+
 Version milestones are tracked here until tagging begins at v0.3.x.
