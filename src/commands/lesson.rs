@@ -29,6 +29,7 @@ pub(super) fn run(
     let finished = match lesson.mode {
         LessonMode::Read => read(entry, terminal)?,
         LessonMode::Recall => recall(entry, terminal)?,
+        LessonMode::Vocabulary => vocabulary(entry, terminal)?,
     };
     if finished {
         store.complete(&lesson)?;
@@ -46,25 +47,58 @@ fn recall(entry: &Entry, terminal: &mut Terminal) -> Result<bool> {
     }
     terminal.blank()?;
 
-    while let Some(answer) = terminal.prompt("Write the Spanish entry (q to quit):")? {
+    let Some(answer) = nonblank_answer(terminal, "Write the Spanish entry (q to quit):")? else {
+        return Ok(false);
+    };
+    let matches = answer
+        .split_whitespace()
+        .map(str::to_lowercase)
+        .eq(entry.es.split_whitespace().map(str::to_lowercase));
+    let feedback = if matches {
+        "Your answer matches the reference."
+    } else {
+        "Your answer differs from the reference. Other wording may also be valid."
+    };
+    terminal.line(feedback)?;
+    terminal.line(&format!("Reference: {}", entry.es))?;
+    Ok(true)
+}
+
+fn vocabulary(entry: &Entry, terminal: &mut Terminal) -> Result<bool> {
+    let Some(featured) = entry
+        .vocabulary
+        .first()
+        .filter(|item| !item.term.trim().is_empty() && !item.meaning.trim().is_empty())
+    else {
+        terminal.line("This entry has no usable featured vocabulary. Starting a read activity.")?;
         terminal.blank()?;
-        if answer.is_empty() {
-            continue;
-        }
-        let matches = answer
-            .split_whitespace()
-            .map(str::to_lowercase)
-            .eq(entry.es.split_whitespace().map(str::to_lowercase));
-        let feedback = if matches {
-            "Your answer matches the reference."
-        } else {
-            "Your answer differs from the reference. Other wording may also be valid."
-        };
-        terminal.line(feedback)?;
-        terminal.line(&format!("Reference: {}", entry.es))?;
-        return Ok(true);
+        return read(entry, terminal);
+    };
+
+    terminal.heading("Daily Spanish vocabulary")?;
+    terminal.blank()?;
+    terminal.line(&format!("  {}", entry.es))?;
+    terminal.line(&format!("  Featured term: {}", featured.term))?;
+    if entry.translation_status == TranslationStatus::Draft {
+        terminal.line("  Translation status: draft, awaiting review")?;
     }
-    Ok(false)
+    terminal.blank()?;
+
+    if nonblank_answer(terminal, "What does the term mean in English? (q to quit):")?.is_none() {
+        return Ok(false);
+    }
+    terminal.line(&format!("Reference meaning: {}", featured.meaning))?;
+    Ok(true)
+}
+
+fn nonblank_answer(terminal: &mut Terminal, prompt: &str) -> Result<Option<String>> {
+    while let Some(answer) = terminal.prompt(prompt)? {
+        terminal.blank()?;
+        if !answer.is_empty() {
+            return Ok(Some(answer));
+        }
+    }
+    Ok(None)
 }
 
 fn read(entry: &Entry, terminal: &mut Terminal) -> Result<bool> {
@@ -108,5 +142,17 @@ mod tests {
         assert!(prompt.contains("Your answer matches the reference."));
         assert!(!prompt.contains(&entry.es));
         assert_eq!(reference.trim_end(), entry.es);
+    }
+
+    #[test]
+    fn vocabulary_without_a_featured_term_falls_back_to_read() {
+        let mut entry = content::load().expect("embedded content").remove(0);
+        entry.vocabulary.clear();
+        let (mut terminal, output) = Terminal::scripted(&[""]);
+        assert!(vocabulary(&entry, &mut terminal).expect("read fallback"));
+        let output = output.text();
+        assert!(output.contains("no usable featured vocabulary"));
+        assert!(output.contains("Press Enter to finish"));
+        assert!(output.contains(&entry.en));
     }
 }

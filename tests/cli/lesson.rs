@@ -1,6 +1,53 @@
 use super::*;
 
 #[test]
+fn vocabulary_restarts_without_revealing_the_gloss_or_changing_personal_vocabulary() {
+    let dir = temp_data_dir("lesson-vocabulary");
+    let source = dir.join("collection.jsonl");
+    write_source(&source, "vocabulary-entry");
+    let lesson = || {
+        let mut command = dicho();
+        command
+            .env("DICHO_DATA_DIR", &dir)
+            .args(["lesson", "--source"])
+            .arg(&source);
+        command
+    };
+    let gloss = predicate::str::contains("short group of words");
+    lesson()
+        .args(["--mode", "vocabulary"])
+        .write_stdin("q\n")
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("Daily Spanish vocabulary"))
+        .stdout(predicate::str::contains("Custom phrase."))
+        .stdout(predicate::str::contains("Featured term: phrase"))
+        .stdout(predicate::str::contains("Custom translation.").not())
+        .stdout(gloss.clone().not());
+    lesson()
+        .write_stdin("\n")
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("What does the term mean").count(2))
+        .stdout(gloss.not())
+        .stdout(predicate::str::contains("Lesson complete.").not());
+
+    let answer = "my own wording";
+    lesson()
+        .write_stdin(format!("{answer}\n"))
+        .assert()
+        .success()
+        .stdout(predicate::str::contains(
+            "Reference meaning: short group of words",
+        ))
+        .stdout(predicate::str::contains("Lesson complete."));
+    let state = fs::read_to_string(dir.join("lessons.json")).expect("saved lesson");
+    assert!(!state.contains(answer));
+    assert!(!dir.join("vocabulary.json").exists());
+    fs::remove_dir_all(dir).ok();
+}
+
+#[test]
 fn recall_resumes_the_saved_mode_and_reveals_reference_only_after_an_answer() {
     let dir = temp_data_dir("recall-restart");
     let source = dir.join("collection.jsonl");
@@ -176,7 +223,7 @@ fn write_source(path: &std::path::Path, id: &str) {
         "source": "Test source",
         "license": "Public domain",
         "translation_status": "draft",
-        "vocabulary": [{"term": "phrase", "meaning": "phrase"}]
+        "vocabulary": [{"term": "phrase", "meaning": "short group of words"}]
     });
     fs::write(path, format!("{entry}\n")).expect("source should be written");
 }
