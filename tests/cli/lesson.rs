@@ -1,6 +1,97 @@
 use super::*;
 
 #[test]
+fn choice_restarts_with_the_same_options_and_completes_on_a_nonmatching_choice() {
+    let dir = temp_data_dir("choice-restart");
+    let source = dir.join("collection.jsonl");
+    let mut alternate = source_entry("second-entry");
+    alternate["en"] = "Another translation.".into();
+    fs::write(
+        &source,
+        format!("{}\n{alternate}\n", source_entry("first-entry")),
+    )
+    .unwrap();
+    let lesson = || {
+        let mut command = dicho();
+        command
+            .env("DICHO_DATA_DIR", &dir)
+            .args(["lesson", "--source"])
+            .arg(&source);
+        command
+    };
+    let first = lesson()
+        .args(["--mode", "choice"])
+        .write_stdin("q\n")
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("Daily Spanish choice"))
+        .stdout(predicate::str::contains("Reference:").not());
+    let state_path = dir.join("lessons.json");
+    let pending = fs::read_to_string(&state_path).unwrap();
+    let second = lesson().write_stdin("").assert().success();
+    assert!(
+        second
+            .get_output()
+            .stdout
+            .starts_with(&first.get_output().stdout)
+    );
+    assert_eq!(fs::read_to_string(&state_path).unwrap(), pending);
+    let state: serde_json::Value = serde_json::from_str(&pending).unwrap();
+    let day = state["days"].as_object().unwrap().values().next().unwrap();
+    let record = day.as_object().unwrap().values().next().unwrap();
+    let reference = match record["entry_id"].as_str().unwrap() {
+        "first-entry" => "Custom translation.",
+        "second-entry" => "Another translation.",
+        id => panic!("unexpected entry {id}"),
+    };
+    let output = String::from_utf8_lossy(&first.get_output().stdout);
+    let wrong_number = if output.contains(&format!("  1. {reference}")) {
+        2
+    } else {
+        1
+    };
+    lesson()
+        .write_stdin(format!("\nwords\n0\n3\n{wrong_number}\n"))
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("Choose 1–2").count(5))
+        .stdout(predicate::str::contains(
+            "Your choice differs from the reference.",
+        ))
+        .stdout(predicate::str::contains(format!("Reference: {reference}")))
+        .stdout(predicate::str::contains("Lesson complete."));
+    lesson()
+        .assert()
+        .success()
+        .stdout("Today's lesson is already complete.\n");
+    fs::remove_dir_all(dir).ok();
+}
+
+#[test]
+fn choice_without_distinct_alternatives_falls_back_to_read() {
+    let dir = temp_data_dir("choice-fallback");
+    let source = dir.join("collection.jsonl");
+    let mut duplicate = source_entry("second-entry");
+    duplicate["en"] = " CUSTOM   TRANSLATION. ".into();
+    fs::write(
+        &source,
+        format!("{}\n{duplicate}\n", source_entry("first-entry")),
+    )
+    .unwrap();
+    dicho()
+        .env("DICHO_DATA_DIR", &dir)
+        .args(["lesson", "--mode", "choice", "--source"])
+        .arg(&source)
+        .write_stdin("\n")
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("No distinct translation choices"))
+        .stdout(predicate::str::contains("Press Enter to finish"))
+        .stdout(predicate::str::contains("Lesson complete."));
+    fs::remove_dir_all(dir).ok();
+}
+
+#[test]
 fn vocabulary_restarts_without_revealing_the_gloss_or_changing_personal_vocabulary() {
     let dir = temp_data_dir("lesson-vocabulary");
     let source = dir.join("collection.jsonl");
@@ -215,7 +306,11 @@ fn a_removed_entry_is_replaced_without_inheriting_completion() {
 }
 
 fn write_source(path: &std::path::Path, id: &str) {
-    let entry = serde_json::json!({
+    fs::write(path, format!("{}\n", source_entry(id))).expect("source should be written");
+}
+
+fn source_entry(id: &str) -> serde_json::Value {
+    serde_json::json!({
         "id": id,
         "es": "Custom phrase.",
         "en": "Custom translation.",
@@ -224,6 +319,5 @@ fn write_source(path: &std::path::Path, id: &str) {
         "license": "Public domain",
         "translation_status": "draft",
         "vocabulary": [{"term": "phrase", "meaning": "short group of words"}]
-    });
-    fs::write(path, format!("{entry}\n")).expect("source should be written");
+    })
 }

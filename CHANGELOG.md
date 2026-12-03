@@ -170,4 +170,9 @@
 - Add `dicho lesson --mode vocabulary` to show the featured term in its Spanish entry and reveal the curated gloss after an answer.
 - Restart unfinished vocabulary lessons in their saved mode without recording answers or changing personal vocabulary.
 
+## v0.5.3: Multiple-choice lessons
+
+- Add `dicho lesson --mode choice` with distinct translations from the active collection and stable option order across restarts.
+- Reveal the reference after a valid choice. Fall back to the read activity when there is no distinct alternative.
+
 Version milestones are tracked here until tagging begins at v0.3.x.

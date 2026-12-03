@@ -18,6 +18,7 @@ pub enum LessonMode {
     Read,
     Recall,
     Vocabulary,
+    Choice,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
