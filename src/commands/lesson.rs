@@ -1,11 +1,11 @@
-use std::path::Path;
+use std::{collections::HashSet, path::Path};
 
 use anyhow::Result;
 
 use crate::content::{Entry, TranslationStatus};
 use crate::io::Terminal;
 use crate::lesson_state::{LessonMode, LessonStore};
-use crate::{daily, display, storage};
+use crate::{daily, display, id, storage};
 
 use super::entries;
 
@@ -16,7 +16,8 @@ pub(super) fn run(
     is_bare: bool,
     requested_mode: Option<LessonMode>,
 ) -> Result<()> {
-    let store = LessonStore::new(&storage::Store::data_dir()?, daily::today()?, source)?;
+    let date = daily::today()?;
+    let store = LessonStore::new(&storage::Store::data_dir()?, date.clone(), source)?;
     let (lesson, entry) = store.start(entries, requested_mode)?;
     if lesson.completed {
         return if is_bare {
@@ -30,12 +31,79 @@ pub(super) fn run(
         LessonMode::Read => read(entry, terminal)?,
         LessonMode::Recall => recall(entry, terminal)?,
         LessonMode::Vocabulary => vocabulary(entry, terminal)?,
+        LessonMode::Choice => choice(entry, entries, &date, terminal)?,
     };
     if finished {
         store.complete(&lesson)?;
         terminal.line("Lesson complete.")?;
     }
     Ok(())
+}
+
+fn choice(entry: &Entry, entries: &[Entry], date: &str, terminal: &mut Terminal) -> Result<bool> {
+    let mut options = vec![entry];
+    let mut seen = HashSet::from([translation_key(&entry.en)]);
+    options.extend(
+        entries
+            .iter()
+            .filter(|candidate| {
+                candidate.id != entry.id && seen.insert(translation_key(&candidate.en))
+            })
+            .take(2),
+    );
+    if options.len() == 1 {
+        terminal.line(
+            "No distinct translation choices in this collection. Starting a read activity.",
+        )?;
+        terminal.blank()?;
+        return read(entry, terminal);
+    }
+    let correct = (id::fnv1a(&format!("{date}:{}", entry.id)) % options.len() as u64) as usize;
+    options.swap(0, correct);
+
+    terminal.heading("Daily Spanish choice")?;
+    terminal.blank()?;
+    terminal.line(&format!("  {}", entry.es))?;
+    terminal.blank()?;
+    for (index, option) in options.iter().enumerate() {
+        terminal.line(&format!("  {}. {}", index + 1, option.en))?;
+    }
+    if options
+        .iter()
+        .any(|option| option.translation_status == TranslationStatus::Draft)
+    {
+        terminal.line("  Options include draft translations awaiting review.")?;
+    }
+    terminal.blank()?;
+
+    let prompt = format!("Choose 1–{} (q to quit):", options.len());
+    while let Some(answer) = terminal.prompt(&prompt)? {
+        terminal.blank()?;
+        let Ok(number) = answer.parse::<usize>() else {
+            continue;
+        };
+        if !(1..=options.len()).contains(&number) {
+            continue;
+        }
+        if number == correct + 1 {
+            terminal.line("Your choice matches the reference.")?;
+        } else {
+            terminal.line("Your choice differs from the reference.")?;
+        }
+        terminal.line(&format!("Reference: {}", entry.en))?;
+        if entry.translation_status == TranslationStatus::Draft {
+            terminal.line("Translation status: draft, awaiting review")?;
+        }
+        return Ok(true);
+    }
+    Ok(false)
+}
+
+fn translation_key(text: &str) -> String {
+    text.split_whitespace()
+        .map(str::to_lowercase)
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 fn recall(entry: &Entry, terminal: &mut Terminal) -> Result<bool> {
@@ -117,6 +185,43 @@ fn read(entry: &Entry, terminal: &mut Terminal) -> Result<bool> {
 mod tests {
     use super::*;
     use crate::content;
+
+    #[test]
+    fn choice_shows_at_most_three_distinct_translations() {
+        let mut entries: Vec<_> = content::load()
+            .expect("embedded content")
+            .into_iter()
+            .take(5)
+            .collect();
+        for (entry, translation) in entries.iter_mut().zip([
+            "The reference.",
+            " THE   REFERENCE. ",
+            "First alternative.",
+            "Second alternative.",
+            "Unused alternative.",
+        ]) {
+            entry.en = translation.to_owned();
+        }
+        let (mut terminal, output) = Terminal::scripted(&[]);
+        assert!(!choice(&entries[0], &entries, "2026-12-03", &mut terminal).unwrap());
+        let output = output.text();
+        assert!(output.contains("The reference."));
+        assert!(output.contains("First alternative."));
+        assert!(output.contains("Second alternative."));
+        assert!(!output.contains("THE   REFERENCE."));
+        assert!(!output.contains("Unused alternative."));
+        assert!(output.contains("Choose 1–3"));
+        assert!(!output.contains("Reference:"));
+
+        let number = output
+            .lines()
+            .find_map(|line| line.trim().strip_suffix(". The reference."))
+            .expect("number of the reference option");
+        let (mut terminal, output) = Terminal::scripted(&[number]);
+        assert!(choice(&entries[0], &entries, "2026-12-03", &mut terminal).unwrap());
+        assert!(output.text().contains("Your choice matches the reference."));
+        assert!(output.text().contains("Reference: The reference."));
+    }
 
     #[test]
     fn read_requires_enter_to_complete() {
