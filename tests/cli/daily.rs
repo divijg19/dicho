@@ -31,10 +31,21 @@ fn daily_selection_is_stable_across_runs() {
 
 #[test]
 fn repeat_shows_todays_entry() {
-    let daily = dicho().arg("daily").output().expect("command should run");
-    let repeat = dicho().arg("repeat").output().expect("command should run");
+    let dir = temp_data_dir("repeat-alias");
+    let daily = dicho()
+        .env("DICHO_DATA_DIR", &dir)
+        .arg("daily")
+        .output()
+        .expect("command should run");
+    let repeat = dicho()
+        .env("DICHO_DATA_DIR", &dir)
+        .arg("repeat")
+        .output()
+        .expect("command should run");
+    assert!(daily.status.success());
     assert!(repeat.status.success());
     assert_eq!(daily.stdout, repeat.stdout);
+    fs::remove_dir_all(dir).ok();
 }
 
 #[test]
