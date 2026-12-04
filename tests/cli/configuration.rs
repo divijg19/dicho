@@ -1,6 +1,71 @@
 use super::*;
 
 #[test]
+fn local_commands_only_require_content_when_they_use_it() {
+    let dir = temp_data_dir("config-missing-source");
+    let missing = dir.join("missing.jsonl");
+    fs::write(
+        dir.join("config.json"),
+        serde_json::json!({"source": missing}).to_string(),
+    )
+    .expect("config should be written");
+    let command = || {
+        let mut command = dicho();
+        command
+            .env("DICHO_CONFIG_DIR", &dir)
+            .env("DICHO_DATA_DIR", &dir);
+        command
+    };
+
+    command()
+        .arg("history")
+        .assert()
+        .success()
+        .stdout("No history yet.\n");
+    command()
+        .args(["unsave", "missing"])
+        .assert()
+        .success()
+        .stdout("");
+    let add = command()
+        .args(["vocab", "add", "hola", "--meaning", "hello"])
+        .assert()
+        .success();
+    let id = added_id(&add.get_output().stdout);
+    command()
+        .args(["vocab", "edit", &id, "--notes", "my note"])
+        .assert()
+        .success();
+    command()
+        .args(["vocab", "list"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("hola"));
+
+    for args in [
+        vec!["daily"],
+        vec!["vocab", "clean"],
+        vec!["vocab", "edit", &id, "--add-entry", "missing"],
+        vec![
+            "vocab",
+            "add",
+            "adiós",
+            "--meaning",
+            "goodbye",
+            "--entry",
+            "missing",
+        ],
+    ] {
+        command()
+            .args(args)
+            .assert()
+            .failure()
+            .stderr(predicate::str::contains("missing.jsonl"));
+    }
+    fs::remove_dir_all(dir).ok();
+}
+
+#[test]
 fn external_content_source_is_used() {
     let dir = temp_data_dir("source");
     let path = dir.join("custom.jsonl");

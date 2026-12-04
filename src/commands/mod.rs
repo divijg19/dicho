@@ -6,22 +6,42 @@ use std::path::Path;
 
 use anyhow::{Result, anyhow};
 
-use crate::cli::Command;
-use crate::content::Entry;
+use crate::cli::{Command, VocabCommand};
+use crate::content::{self, Entry};
 use crate::io::Terminal;
 
-pub fn run(
-    command: Option<Command>,
-    source: Option<&Path>,
-    entries: &[Entry],
-    terminal: &mut Terminal,
-) -> Result<()> {
+pub fn run(command: Option<Command>, source: Option<&Path>, terminal: &mut Terminal) -> Result<()> {
+    let load = || match source {
+        Some(path) => content::load_from(path),
+        None => content::load(),
+    };
+
     match command {
-        None if Terminal::is_interactive() => lesson::run(source, entries, terminal, true, None),
-        None => entries::encounter(entries, terminal, false),
-        Some(Command::Lesson { mode }) => lesson::run(source, entries, terminal, false, mode),
-        Some(Command::Vocab { command }) => vocabulary::run(command, entries, terminal),
-        Some(command) => entries::run(command, entries, terminal),
+        None if Terminal::is_interactive() => lesson::run(source, &load()?, terminal, true, None),
+        None => entries::encounter(&load()?, terminal, false),
+        Some(Command::Lesson { mode }) => lesson::run(source, &load()?, terminal, false, mode),
+        Some(Command::Vocab { command }) => {
+            let needs_collection = match &command {
+                VocabCommand::Add { entry_ids, .. } => !entry_ids.is_empty(),
+                VocabCommand::Edit { add_entries, .. } => !add_entries.is_empty(),
+                VocabCommand::Clean => true,
+                VocabCommand::List { .. }
+                | VocabCommand::Search { .. }
+                | VocabCommand::Show { .. }
+                | VocabCommand::Remove { .. }
+                | VocabCommand::Save { .. }
+                | VocabCommand::Unsave { .. } => false,
+            };
+            let entries = if needs_collection {
+                load()?
+            } else {
+                Vec::new()
+            };
+            vocabulary::run(command, &entries, terminal)
+        }
+        Some(Command::History { limit }) => entries::show_history(limit, terminal),
+        Some(Command::Unsave { id }) => entries::unsave(&id, terminal),
+        Some(command) => entries::run(command, &load()?, terminal),
     }
 }
 

@@ -29,7 +29,7 @@ pub(super) fn encounter(
 
 pub(super) fn run(command: Command, entries: &[Entry], terminal: &mut io::Terminal) -> Result<()> {
     match command {
-        Command::Daily | Command::Repeat => {
+        Command::Daily => {
             let date = daily::today()?;
             let entry = daily::daily(entries, &date);
             display::print_entry(terminal, entry, "Daily Spanish")?;
@@ -97,16 +97,6 @@ pub(super) fn run(command: Command, entries: &[Entry], terminal: &mut io::Termin
             }
             terminal.line(&format!("Saved {id}"))?;
         }
-        Command::Unsave { id } => {
-            let store = storage::Store::new(storage::Store::default_path()?);
-            let mut ids = store.load()?;
-            if let Some(position) = ids.iter().position(|saved| saved == &id) {
-                ids.remove(position);
-                store.save(&ids)?;
-                history::append(history::EventKind::Unsave, &id)?;
-                terminal.line(&format!("Removed {id}"))?;
-            }
-        }
         Command::Saved => {
             let store = storage::Store::new(storage::Store::default_path()?);
             let ids = store.load()?;
@@ -121,17 +111,33 @@ pub(super) fn run(command: Command, entries: &[Entry], terminal: &mut io::Termin
                 print_lines(terminal, browse::browse_lines(&found))?;
             }
         }
-        Command::History { limit } => {
-            let events = history::recent(limit)?;
-            if events.is_empty() {
-                terminal.line("No history yet.")?;
-            } else {
-                print_lines(terminal, history::lines(&events))?;
-            }
-        }
-        Command::Lesson { .. } | Command::Vocab { .. } => {
-            unreachable!("lesson and vocabulary commands have their own handlers")
+        Command::History { .. }
+        | Command::Unsave { .. }
+        | Command::Lesson { .. }
+        | Command::Vocab { .. } => {
+            unreachable!("command is handled separately by the dispatcher")
         }
     }
     Ok(())
+}
+
+pub(super) fn unsave(id: &str, terminal: &mut io::Terminal) -> Result<()> {
+    let store = storage::Store::new(storage::Store::default_path()?);
+    let mut ids = store.load()?;
+    if let Some(position) = ids.iter().position(|saved| saved == id) {
+        ids.remove(position);
+        store.save(&ids)?;
+        history::append(history::EventKind::Unsave, id)?;
+        terminal.line(&format!("Removed {id}"))?;
+    }
+    Ok(())
+}
+
+pub(super) fn show_history(limit: usize, terminal: &mut io::Terminal) -> Result<()> {
+    let events = history::recent(limit)?;
+    if events.is_empty() {
+        terminal.line("No history yet.")
+    } else {
+        print_lines(terminal, history::lines(&events))
+    }
 }

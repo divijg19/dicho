@@ -4,7 +4,7 @@ A Spanish language companion for your terminal.
 
 `dicho` is a local-first, offline-capable command-line tool whose purpose is to make Spanish a recurring part of everyday computing. It combines curated expressions and literature, a personal vocabulary collection, learning history, linguistic analysis, and personalised content discovery.
 
-> Status: v0.5.3. Daily lessons support read, translation recall, featured vocabulary, and multiple choice. Translations are drafts awaiting review.
+> Status: v0.5.4. Daily lessons support four modes, and `dicho --help` shows how to get started. Translations are drafts awaiting review.
 
 ## Principles
 
@@ -21,7 +21,6 @@ A Spanish language companion for your terminal.
 cargo run                                                            # today's lesson, then rotating encounters
 cargo run -- daily                                                   # today's entry without a prompt
 cargo run -- random                                                  # a random entry
-cargo run -- repeat                                                  # today's entry again
 cargo test                                                           # Rust tests
 uv run --project python python -m unittest discover -s python/tests  # Python tests
 uv run --project python python -m dicho_data validate                 # corpus validation
@@ -41,23 +40,42 @@ With redirected input or output, bare `dicho` runs without a prompt: the first e
 
 ## Commands
 
+Use `dicho --help` for examples and `dicho <command> --help` for command options.
+
+### Daily use
+
 | Command | Description |
 | --- | --- |
-| `dicho --source <path>` | Use a curated JSONL file instead of the embedded collection |
 | `dicho` | Start today's lesson in a terminal, then show rotating encounters after completion |
 | `dicho lesson [--mode read\|recall\|vocabulary\|choice]` | Start a lesson in the chosen mode or restart it in the saved mode |
 | `dicho daily` | Show today's entry without a prompt |
-| `dicho random` | Show a random entry, never today's entry |
-| `dicho repeat` | Show today's entry again |
+| `dicho random` | Show a random entry other than today's when another is available |
+
+`dicho repeat` is an alias for `dicho daily`.
+
+### Discovery
+
+| Command | Description |
+| --- | --- |
 | `dicho browse` | List all entries in compact form |
 | `dicho show <id>` | Show one entry in full |
 | `dicho categories` | List categories with counts |
 | `dicho tags` | List tags with counts |
 | `dicho search <terms>` | Search text, translation, tags, source, and vocabulary |
+
+### Saved entries and history
+
+| Command | Description |
+| --- | --- |
 | `dicho save <id>` | Save an entry for later |
 | `dicho unsave <id>` | Remove an entry from saved items |
 | `dicho saved` | List saved entries |
 | `dicho history` | Show recent learning events |
+
+### Personal vocabulary
+
+| Command | Description |
+| --- | --- |
 | `dicho vocab add <term> --meaning <text>` | Add a personal vocabulary item |
 | `dicho vocab list` | List personal vocabulary |
 | `dicho vocab search <query>` | Search personal vocabulary |
@@ -71,6 +89,8 @@ With redirected input or output, bare `dicho` runs without a prompt: the first e
 The `--source` flag is global and can be used with any content command. It expects a JSONL file following the curated schema. `browse` and `search` accept `--category`, `--tag`, `--min-difficulty`, and `--max-difficulty`. `history` accepts `--limit`. `vocab add` accepts `--example`, `--notes`, and repeated `--entry` flags to associate an item with curated entries. `vocab edit` accepts `--meaning`, `--example`, `--notes`, `--clear-example`, `--clear-notes`, `--add-entry`, and `--remove-entry`. `vocab list` accepts `--search`, `--saved`, and `--entry`, and prints items in term order. Saved entries, personal vocabulary, and daily rotation live in versioned local files under the XDG data directory; history is append-only. Set `DICHO_DATA_DIR` to choose a different data location. Daily encounters are recorded once per UTC date.
 
 Search is case insensitive and ignores Spanish accents, so `abarca` finds `abarca` in either form. Punctuation is ignored too. Matching is by whole word by default. Add `--substring` to match inside words. Vocabulary search matches inside words instead.
+
+If a configured collection is unavailable, `history`, `unsave`, and personal vocabulary commands that don't need to look up curated entries still work. `vocab clean` and adding entry links still require the collection.
 
 ## Repository layout
 

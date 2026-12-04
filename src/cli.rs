@@ -5,7 +5,30 @@ use clap::{Args, Parser, Subcommand};
 use crate::lesson_state::LessonMode;
 
 #[derive(Debug, Parser)]
-#[command(name = "dicho", version, about)]
+#[command(
+    name = "dicho",
+    version,
+    about,
+    after_help = "\
+Daily use:
+  dicho                          Start or resume today's lesson in a terminal
+  dicho lesson --mode recall     Choose a mode when starting today's lesson
+  dicho daily                    Show today's entry without a prompt
+  After the lesson, bare dicho shows rotating encounters.
+  Bare invocations with redirected input or output show entries without prompting.
+
+Discovery:
+  dicho browse --category proverb
+  dicho search buenos días
+
+Saved entries:
+  dicho save refran-001
+  dicho saved
+
+Personal vocabulary:
+  dicho vocab add hola --meaning hello
+  dicho vocab list"
+)]
 pub struct Cli {
     /// Load a curated JSONL collection from a file instead of the embedded one
     #[arg(long, global = true)]
@@ -125,11 +148,10 @@ pub enum Command {
         mode: Option<LessonMode>,
     },
     /// Show today's entry without a prompt
+    #[command(visible_alias = "repeat")]
     Daily,
     /// Show a random entry
     Random,
-    /// Show today's entry again
-    Repeat,
     /// List all entries in compact form
     Browse {
         #[command(flatten)]

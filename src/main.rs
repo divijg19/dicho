@@ -24,11 +24,7 @@ fn main() -> Result<()> {
     let config = config::Config::load()?;
     let color = config.color;
     let source = cli.source.or(config.source);
-    let entries = match &source {
-        Some(path) => content::load_from(path)?,
-        None => content::load()?,
-    };
     let mut terminal = io::Terminal::system(color);
 
-    commands::run(cli.command, source.as_deref(), &entries, &mut terminal)
+    commands::run(cli.command, source.as_deref(), &mut terminal)
 }

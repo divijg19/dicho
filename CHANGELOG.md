@@ -175,4 +175,9 @@
 - Add `dicho lesson --mode choice` with distinct translations from the active collection and stable option order across restarts.
 - Reveal the reference after a valid choice. Fall back to the read activity when there is no distinct alternative.
 
+## v0.5.4: Daily commands and CLI help
+
+- Explain the daily workflow in `dicho --help` and make `repeat` an alias for `daily`.
+- Keep history, unsave, and personal vocabulary operations that do not use curated entries available when the configured source is unavailable.
+
 Version milestones are tracked here until tagging begins at v0.3.x.
