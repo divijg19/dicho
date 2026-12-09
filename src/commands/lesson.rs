@@ -9,20 +9,45 @@ use crate::{daily, display, id, storage};
 
 use super::entries;
 
+/// How a lesson invocation should behave.
+pub(super) struct Options {
+    /// Bare `dicho` invocation without an explicit command.
+    pub is_bare: bool,
+    pub mode: Option<LessonMode>,
+    pub restart: bool,
+    pub practice: bool,
+    /// Mode from configuration for new lessons.
+    pub default_mode: LessonMode,
+}
+
 pub(super) fn run(
     source: Option<&Path>,
     entries: &[Entry],
     terminal: &mut Terminal,
-    is_bare: bool,
-    requested_mode: Option<LessonMode>,
-    restart: bool,
+    options: Options,
 ) -> Result<()> {
+    let Options {
+        is_bare,
+        mode: requested_mode,
+        restart,
+        practice,
+        default_mode,
+    } = options;
     let date = daily::today()?;
+    if practice {
+        let mode = requested_mode.unwrap_or(default_mode);
+        let entry = daily::daily(entries, &date);
+        if play(mode, entry, entries, &date, terminal)? {
+            terminal.line("Practice complete.")?;
+        }
+        return Ok(());
+    }
+
     let store = LessonStore::new(&storage::Store::data_dir()?, date.clone(), source)?;
     let (lesson, entry) = if restart {
-        store.restart(entries, requested_mode)?
+        store.restart(entries, requested_mode, default_mode)?
     } else {
-        store.start(entries, requested_mode)?
+        store.start(entries, requested_mode, default_mode)?
     };
     if lesson.completed {
         return if is_bare {
@@ -34,12 +59,7 @@ pub(super) fn run(
         };
     }
 
-    let finished = match lesson.mode {
-        LessonMode::Read => read(entry, terminal)?,
-        LessonMode::Recall => recall(entry, terminal)?,
-        LessonMode::Vocabulary => vocabulary(entry, terminal)?,
-        LessonMode::Choice => choice(entry, entries, &date, terminal)?,
-    };
+    let finished = play(lesson.mode, entry, entries, &date, terminal)?;
     if finished {
         store.complete(&lesson)?;
         terminal.line("Lesson complete.")?;
@@ -47,6 +67,21 @@ pub(super) fn run(
         terminal.line("Lesson left incomplete. It will restart from the beginning.")?;
     }
     Ok(())
+}
+
+fn play(
+    mode: LessonMode,
+    entry: &Entry,
+    entries: &[Entry],
+    date: &str,
+    terminal: &mut Terminal,
+) -> Result<bool> {
+    match mode {
+        LessonMode::Read => read(entry, terminal),
+        LessonMode::Recall => recall(entry, terminal),
+        LessonMode::Vocabulary => vocabulary(entry, terminal),
+        LessonMode::Choice => choice(entry, entries, date, terminal),
+    }
 }
 
 pub(super) fn status(source: Option<&Path>, terminal: &mut Terminal) -> Result<()> {

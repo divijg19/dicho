@@ -6,6 +6,8 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 
+use crate::lesson_state::LessonMode;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ColorPolicy {
@@ -21,6 +23,9 @@ pub struct Config {
     pub color: ColorPolicy,
     #[serde(default)]
     pub source: Option<PathBuf>,
+    /// Mode used when a new lesson starts without an explicit choice.
+    #[serde(default)]
+    pub lesson_mode: Option<LessonMode>,
 }
 
 impl Config {
@@ -96,6 +101,24 @@ mod tests {
         let config = Config::from_path(&path).expect("config should load");
         assert_eq!(config.color, ColorPolicy::Auto);
         assert!(config.source.is_none());
+        fs::remove_file(path).ok();
+    }
+
+    #[test]
+    fn lesson_mode_is_parsed() {
+        let path = config_path("lesson-mode");
+        fs::write(&path, "{\"lesson_mode\":\"recall\"}").expect("fixture should be written");
+        let config = Config::from_path(&path).expect("config should load");
+        assert_eq!(config.lesson_mode, Some(LessonMode::Recall));
+        fs::remove_file(path).ok();
+    }
+
+    #[test]
+    fn invalid_lesson_mode_is_rejected_with_the_path() {
+        let path = config_path("bad-lesson-mode");
+        fs::write(&path, "{\"lesson_mode\":\"quiz\"}").expect("fixture should be written");
+        let error = Config::from_path(&path).expect_err("config should be rejected");
+        assert!(format!("{error:#}").contains(&path.display().to_string()));
         fs::remove_file(path).ok();
     }
 

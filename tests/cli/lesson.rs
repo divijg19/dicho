@@ -359,6 +359,30 @@ fn status_is_read_only_and_restart_changes_the_mode() {
     fs::remove_dir_all(dir).ok();
 }
 
+#[test]
+fn practice_never_changes_daily_state_and_can_repeat() {
+    let dir = temp_data_dir("lesson-practice");
+    for _ in 0..2 {
+        dicho()
+            .env("DICHO_DATA_DIR", &dir)
+            .args(["lesson", "--practice"])
+            .write_stdin("\n")
+            .assert()
+            .success()
+            .stdout(predicate::str::contains("Practice complete."));
+    }
+    assert!(!dir.join("lessons.json").exists());
+    assert!(!dir.join("daily-state.json").exists());
+    assert!(!dir.join("history.jsonl").exists());
+    dicho()
+        .env("DICHO_DATA_DIR", &dir)
+        .args(["lesson", "--status"])
+        .assert()
+        .success()
+        .stdout("Today's lesson: not started.\n");
+    fs::remove_dir_all(dir).ok();
+}
+
 fn lesson_prompt(output: &std::process::Output) -> String {
     String::from_utf8_lossy(&output.stdout)
         .split("(q to quit):")
