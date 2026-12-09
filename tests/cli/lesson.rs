@@ -437,6 +437,54 @@ fn interrupted_session_resumes_at_the_next_activity() {
     fs::remove_dir_all(dir).ok();
 }
 
+#[test]
+fn cloze_hides_the_term_and_accepts_a_folded_answer() {
+    let dir = temp_data_dir("lesson-cloze");
+    let source = dir.join("collection.jsonl");
+    let entry = serde_json::json!({
+        "id": "cloze-entry",
+        "es": "El día es largo.",
+        "en": "The day is long.",
+        "category": "useful_sentence",
+        "source": "Test source",
+        "license": "Public domain",
+        "translation_status": "draft",
+        "vocabulary": [{"term": "día", "meaning": "day"}]
+    });
+    fs::write(&source, format!("{entry}\n")).expect("source should be written");
+    let lesson = || {
+        let mut command = dicho();
+        command
+            .env("DICHO_DATA_DIR", &dir)
+            .args(["lesson", "--source"])
+            .arg(&source);
+        command
+    };
+
+    lesson()
+        .args(["--mode", "cloze"])
+        .write_stdin("q\n")
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("El ____ es largo."))
+        .stdout(predicate::str::contains("The day is long."))
+        .stdout(predicate::str::contains("El día es largo.").not());
+    lesson()
+        .args(["--mode", "cloze"])
+        .write_stdin("?\ndia\n")
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("Hint: Starts with 'd'"))
+        .stdout(predicate::str::contains("Reference: día"))
+        .stdout(predicate::str::contains("Lesson complete."));
+    assert!(
+        !fs::read_to_string(dir.join("lessons.json"))
+            .unwrap()
+            .contains("dia")
+    );
+    fs::remove_dir_all(dir).ok();
+}
+
 fn lesson_prompt(output: &std::process::Output) -> String {
     String::from_utf8_lossy(&output.stdout)
         .split("(q to quit):")
