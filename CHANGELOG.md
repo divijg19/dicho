@@ -214,4 +214,9 @@
 - Save activity progress and outcomes so an interrupted lesson resumes at the next activity.
 - Replay missed activities once after the main pass, and show activity states in `dicho lesson --status`.
 
+## v0.5.11: Completa cloze lessons
+
+- Add `dicho lesson --mode cloze` with the featured word hidden from its Spanish sentence and the translation as context.
+- Accept case, accent, and spacing variants, offer a progressive hint ladder, and fall back to read or recall when the entry lacks a usable term.
+
 Version milestones are tracked here until tagging begins at v0.3.x.

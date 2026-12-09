@@ -255,6 +255,8 @@ mod tests {
         assert!(Cli::try_parse_from(["dicho", "lesson", "--restart", "--mode", "recall"]).is_ok());
         assert!(Cli::try_parse_from(["dicho", "lesson", "--status"]).is_ok());
         assert!(Cli::try_parse_from(["dicho", "lesson", "--practice", "--mode", "choice"]).is_ok());
+        assert!(Cli::try_parse_from(["dicho", "lesson", "--mode", "cloze"]).is_ok());
+        assert!(Cli::try_parse_from(["dicho", "lesson", "--mode", "mixed"]).is_err());
         assert!(Cli::try_parse_from(["dicho", "lesson", "--status", "--mode", "read"]).is_err());
         assert!(Cli::try_parse_from(["dicho", "lesson", "--status", "--restart"]).is_err());
         assert!(Cli::try_parse_from(["dicho", "lesson", "--status", "--practice"]).is_err());
