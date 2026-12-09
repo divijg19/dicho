@@ -180,4 +180,10 @@
 - Explain the daily workflow in `dicho --help` and make `repeat` an alias for `daily`.
 - Keep history, unsave, and personal vocabulary operations that do not use curated entries available when the configured source is unavailable.
 
+## v0.5.5: Lesson status and deliberate restart
+
+- Add `dicho lesson --status` to report today's lesson state without changing it.
+- Add `dicho lesson --restart [--mode <mode>]` to discard an unfinished lesson and start over.
+- Name the next step when a lesson is cancelled or choice input is invalid.
+
 Version milestones are tracked here until tagging begins at v0.3.x.

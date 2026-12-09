@@ -21,6 +21,17 @@ pub enum LessonMode {
     Choice,
 }
 
+impl LessonMode {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Read => "read",
+            Self::Recall => "recall",
+            Self::Vocabulary => "vocabulary",
+            Self::Choice => "choice",
+        }
+    }
+}
+
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Lesson {
     pub entry_id: String,
@@ -71,17 +82,20 @@ impl LessonStore {
     ) -> Result<(Lesson, &'a Entry)> {
         let _lock = self.lock()?;
         let mut state: LessonState = load_versioned(&self.path, STATE_VERSION)?;
-        let lessons = state.days.entry(self.date.clone()).or_default();
-        let saved = lessons.get(&self.source);
-        if let Some(lesson) = saved {
-            if !lesson.completed && requested_mode.is_some_and(|mode| mode != lesson.mode) {
-                let mode = lesson
-                    .mode
-                    .to_possible_value()
-                    .expect("lesson mode has a CLI name");
+        let saved = state
+            .days
+            .get(&self.date)
+            .and_then(|lessons| lessons.get(&self.source))
+            .cloned();
+        if let Some(lesson) = &saved {
+            if !lesson.completed
+                && let Some(requested) = requested_mode
+                && requested != lesson.mode
+            {
                 bail!(
-                    "Today's lesson is already in {} mode. Run 'dicho lesson' to restart it.",
-                    mode.get_name()
+                    "Today's lesson is already in {} mode. Run 'dicho lesson --restart --mode {}' to change it.",
+                    lesson.mode.name(),
+                    requested.name()
                 );
             }
             if let Some(entry) = entries.iter().find(|entry| entry.id == lesson.entry_id) {
@@ -89,16 +103,54 @@ impl LessonStore {
             }
         }
 
+        let mode = requested_mode
+            .or(saved.map(|lesson| lesson.mode))
+            .unwrap_or_default();
+        self.begin(&mut state, entries, mode)
+    }
+
+    /// Report today's lesson without creating or changing it.
+    pub fn status(&self) -> Result<Option<Lesson>> {
+        let state: LessonState = load_versioned(&self.path, STATE_VERSION)?;
+        Ok(state
+            .days
+            .get(&self.date)
+            .and_then(|lessons| lessons.get(&self.source))
+            .cloned())
+    }
+
+    /// Discard today's lesson and start a new one.
+    pub fn restart<'a>(
+        &self,
+        entries: &'a [Entry],
+        requested_mode: Option<LessonMode>,
+    ) -> Result<(Lesson, &'a Entry)> {
+        let _lock = self.lock()?;
+        let mut state: LessonState = load_versioned(&self.path, STATE_VERSION)?;
+        if let Some(lessons) = state.days.get_mut(&self.date) {
+            lessons.remove(&self.source);
+        }
+        self.begin(&mut state, entries, requested_mode.unwrap_or_default())
+    }
+
+    fn begin<'a>(
+        &self,
+        state: &mut LessonState,
+        entries: &'a [Entry],
+        mode: LessonMode,
+    ) -> Result<(Lesson, &'a Entry)> {
         let entry = crate::daily::daily(entries, &self.date);
         let lesson = Lesson {
             entry_id: entry.id.clone(),
-            mode: requested_mode
-                .or(saved.map(|lesson| lesson.mode))
-                .unwrap_or_default(),
+            mode,
             completed: false,
         };
-        lessons.insert(self.source.clone(), lesson.clone());
-        save_versioned(&self.path, STATE_VERSION, &state)?;
+        state
+            .days
+            .entry(self.date.clone())
+            .or_default()
+            .insert(self.source.clone(), lesson.clone());
+        save_versioned(&self.path, STATE_VERSION, state)?;
         Ok((lesson, entry))
     }
 
@@ -140,6 +192,27 @@ impl LessonStore {
 mod tests {
     use super::*;
     use crate::content;
+
+    #[test]
+    fn status_reports_without_writing_and_restart_replaces_the_lesson() {
+        let dir = std::env::temp_dir().join(format!("dicho-lesson-restart-{}", std::process::id()));
+        let entries = content::load().expect("embedded content");
+        let store = LessonStore::new(&dir, "2026-12-01".to_owned(), None).unwrap();
+
+        assert!(store.status().unwrap().is_none());
+        assert!(!dir.join("lessons.json").exists());
+
+        let (first, _) = store.start(&entries, Some(LessonMode::Recall)).unwrap();
+        assert!(!store.status().unwrap().unwrap().completed);
+        store.complete(&first).unwrap();
+        assert!(store.status().unwrap().unwrap().completed);
+
+        let (second, _) = store.restart(&entries, Some(LessonMode::Choice)).unwrap();
+        assert_eq!(second.mode, LessonMode::Choice);
+        assert!(!second.completed);
+        assert_eq!(store.status().unwrap().unwrap().mode, LessonMode::Choice);
+        fs::remove_dir_all(dir).ok();
+    }
 
     #[test]
     fn version_one_read_lesson_preserves_mode_and_completion() {

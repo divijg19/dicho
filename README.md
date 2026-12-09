@@ -4,7 +4,7 @@ A Spanish language companion for your terminal.
 
 `dicho` is a local-first, offline-capable command-line tool whose purpose is to make Spanish a recurring part of everyday computing. It combines curated expressions and literature, a personal vocabulary collection, learning history, linguistic analysis, and personalised content discovery.
 
-> Status: v0.5.4. Daily lessons support four modes, and `dicho --help` shows how to get started. Translations are drafts awaiting review.
+> Status: v0.5.5. Daily lessons support four modes, and `dicho --help` shows how to get started. Translations are drafts awaiting review.
 
 ## Principles
 
@@ -36,6 +36,8 @@ Start with `dicho lesson --mode vocabulary` to see the featured term in its Span
 
 Start with `dicho lesson --mode choice` to choose the English translation of the Spanish entry. Pick a number to see the reference and finish the lesson. Option order stays the same when restarting with unchanged content. If the collection has no distinct alternative, the lesson falls back to read mode.
 
+Check today's state with `dicho lesson --status`; it reports not started, in progress with the saved mode, or complete without changing anything. To abandon an unfinished lesson and choose a different mode, run `dicho lesson --restart --mode <mode>`.
+
 With redirected input or output, bare `dicho` runs without a prompt: the first encounter on a UTC date shows the deterministic daily entry, and later encounters rotate. The daily entry changes at 00:00 UTC. Provenance such as source, licence, and tags appears in `show` and structured views. The config file at `~/.config/dicho/config.json` can set `color` to `auto`, `always`, or `never`, and can set a default `source` path. `DICHO_CONFIG_DIR` and `XDG_CONFIG_HOME` override the config location. In `auto`, redirected output is plain. `NO_COLOR` and `TERM=dumb` always disable styling.
 
 ## Commands
@@ -48,6 +50,8 @@ Use `dicho --help` for examples and `dicho <command> --help` for command options
 | --- | --- |
 | `dicho` | Start today's lesson in a terminal, then show rotating encounters after completion |
 | `dicho lesson [--mode read\|recall\|vocabulary\|choice]` | Start a lesson in the chosen mode or restart it in the saved mode |
+| `dicho lesson --status` | Show today's lesson state without changing it |
+| `dicho lesson --restart [--mode <mode>]` | Discard today's lesson and start again |
 | `dicho daily` | Show today's entry without a prompt |
 | `dicho random` | Show a random entry other than today's when another is available |
 

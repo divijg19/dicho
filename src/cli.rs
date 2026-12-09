@@ -12,7 +12,9 @@ use crate::lesson_state::LessonMode;
     after_help = "\
 Daily use:
   dicho                          Start or resume today's lesson in a terminal
+  dicho lesson --status          Check today's lesson without changing it
   dicho lesson --mode recall     Choose a mode when starting today's lesson
+  dicho lesson --restart         Start today's lesson over
   dicho daily                    Show today's entry without a prompt
   After the lesson, bare dicho shows rotating encounters.
   Bare invocations with redirected input or output show entries without prompting.
@@ -146,6 +148,12 @@ pub enum Command {
         /// Choose the mode when starting a new lesson
         #[arg(long, value_enum)]
         mode: Option<LessonMode>,
+        /// Show today's lesson state without changing it
+        #[arg(long, conflicts_with_all = ["mode", "restart"])]
+        status: bool,
+        /// Discard today's lesson and start again
+        #[arg(long)]
+        restart: bool,
     },
     /// Show today's entry without a prompt
     #[command(visible_alias = "repeat")]
@@ -236,6 +244,14 @@ mod tests {
                 .unwrap_or_else(|_| panic!("{name} should parse"));
             assert!(cli.command.is_some());
         }
+    }
+
+    #[test]
+    fn lesson_flags_parse_and_status_conflicts() {
+        assert!(Cli::try_parse_from(["dicho", "lesson", "--restart", "--mode", "recall"]).is_ok());
+        assert!(Cli::try_parse_from(["dicho", "lesson", "--status"]).is_ok());
+        assert!(Cli::try_parse_from(["dicho", "lesson", "--status", "--mode", "read"]).is_err());
+        assert!(Cli::try_parse_from(["dicho", "lesson", "--status", "--restart"]).is_err());
     }
 
     #[test]

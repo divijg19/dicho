@@ -29,11 +29,9 @@ fn choice_restarts_with_the_same_options_and_completes_on_a_nonmatching_choice()
     let state_path = dir.join("lessons.json");
     let pending = fs::read_to_string(&state_path).unwrap();
     let second = lesson().write_stdin("").assert().success();
-    assert!(
-        second
-            .get_output()
-            .stdout
-            .starts_with(&first.get_output().stdout)
+    assert_eq!(
+        lesson_prompt(second.get_output()),
+        lesson_prompt(first.get_output())
     );
     assert_eq!(fs::read_to_string(&state_path).unwrap(), pending);
     let state: serde_json::Value = serde_json::from_str(&pending).unwrap();
@@ -60,10 +58,9 @@ fn choice_restarts_with_the_same_options_and_completes_on_a_nonmatching_choice()
         ))
         .stdout(predicate::str::contains(format!("Reference: {reference}")))
         .stdout(predicate::str::contains("Lesson complete."));
-    lesson()
-        .assert()
-        .success()
-        .stdout("Today's lesson is already complete.\n");
+    lesson().assert().success().stdout(predicate::str::contains(
+        "Today's lesson is already complete.",
+    ));
     fs::remove_dir_all(dir).ok();
 }
 
@@ -184,10 +181,9 @@ fn recall_resumes_the_saved_mode_and_reveals_reference_only_after_an_answer() {
         .stdout(predicate::str::contains("Reference: Custom phrase."))
         .stdout(predicate::str::contains("Lesson complete."));
     assert!(!fs::read_to_string(path).unwrap().contains(answer));
-    lesson()
-        .assert()
-        .success()
-        .stdout("Today's lesson is already complete.\n");
+    lesson().assert().success().stdout(predicate::str::contains(
+        "Today's lesson is already complete.",
+    ));
     fs::remove_dir_all(dir).ok();
 }
 
@@ -210,11 +206,9 @@ fn interrupted_lesson_restarts_until_completed() {
         .assert()
         .success()
         .stdout(predicate::str::contains("Lesson complete.").not());
-    assert!(
-        second
-            .get_output()
-            .stdout
-            .starts_with(&first.get_output().stdout)
+    assert_eq!(
+        lesson_prompt(second.get_output()),
+        lesson_prompt(first.get_output())
     );
     assert_eq!(fs::read(dir.join("lessons.json")).unwrap(), pending);
 
@@ -230,7 +224,9 @@ fn interrupted_lesson_restarts_until_completed() {
         .arg("lesson")
         .assert()
         .success()
-        .stdout("Today's lesson is already complete.\n");
+        .stdout(predicate::str::contains(
+            "Today's lesson is already complete.",
+        ));
     assert!(!dir.join("daily-state.json").exists());
     assert!(!dir.join("history.jsonl").exists());
     fs::remove_dir_all(&dir).ok();
@@ -303,6 +299,72 @@ fn a_removed_entry_is_replaced_without_inheriting_completion() {
     assert!(state.contains("replacement-entry"));
     assert!(!state.contains("first-entry"));
     fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn status_is_read_only_and_restart_changes_the_mode() {
+    let dir = temp_data_dir("lesson-status");
+    let status = || {
+        let mut command = dicho();
+        command
+            .env("DICHO_DATA_DIR", &dir)
+            .args(["lesson", "--status"]);
+        command
+    };
+    status()
+        .assert()
+        .success()
+        .stdout("Today's lesson: not started.\n");
+    assert!(!dir.join("lessons.json").exists());
+
+    dicho()
+        .env("DICHO_DATA_DIR", &dir)
+        .arg("lesson")
+        .write_stdin("q\n")
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("Lesson left incomplete"));
+    status()
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("in progress in read mode"))
+        .stdout(predicate::str::contains("--restart"));
+    let pending = fs::read(dir.join("lessons.json")).unwrap();
+    status().assert().success();
+    assert_eq!(fs::read(dir.join("lessons.json")).unwrap(), pending);
+
+    dicho()
+        .env("DICHO_DATA_DIR", &dir)
+        .args(["lesson", "--restart", "--mode", "recall"])
+        .write_stdin("q\n")
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("Daily Spanish recall"));
+    status()
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("in progress in recall mode"));
+
+    dicho()
+        .env("DICHO_DATA_DIR", &dir)
+        .arg("lesson")
+        .write_stdin("Una respuesta.\n")
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("Lesson complete."));
+    status()
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("complete in recall mode"));
+    fs::remove_dir_all(dir).ok();
+}
+
+fn lesson_prompt(output: &std::process::Output) -> String {
+    String::from_utf8_lossy(&output.stdout)
+        .split("(q to quit):")
+        .next()
+        .unwrap_or_default()
+        .to_owned()
 }
 
 fn write_source(path: &std::path::Path, id: &str) {
