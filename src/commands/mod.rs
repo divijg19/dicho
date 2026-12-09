@@ -14,7 +14,7 @@ use crate::lesson_state::LessonMode;
 pub fn run(
     command: Option<Command>,
     source: Option<&Path>,
-    default_mode: LessonMode,
+    default_mode: Option<LessonMode>,
     terminal: &mut Terminal,
 ) -> Result<()> {
     let load = || match source {

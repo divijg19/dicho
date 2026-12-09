@@ -19,6 +19,9 @@ pub enum LessonMode {
     Recall,
     Vocabulary,
     Choice,
+    /// A session that mixes several activities. Not a single activity.
+    #[value(skip)]
+    Mixed,
 }
 
 impl LessonMode {
@@ -28,8 +31,26 @@ impl LessonMode {
             Self::Recall => "recall",
             Self::Vocabulary => "vocabulary",
             Self::Choice => "choice",
+            Self::Mixed => "mixed",
         }
     }
+}
+
+/// Build the activity plan for a mixed session.
+///
+/// The plan depends only on the date, source, and entry, so restarts are stable.
+pub fn session_plan(date: &str, source: Option<&Path>, entry: &Entry) -> Result<Vec<LessonMode>> {
+    let seed = format!("{date}:{}", source_key(source)?);
+    Ok(compose(&seed, entry))
+}
+
+fn compose(seed: &str, entry: &Entry) -> Vec<LessonMode> {
+    let recognition = if crate::id::fnv1a(&format!("{seed}:{}", entry.id)).is_multiple_of(2) {
+        LessonMode::Choice
+    } else {
+        LessonMode::Vocabulary
+    };
+    vec![LessonMode::Read, recognition, LessonMode::Recall]
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -37,6 +58,22 @@ pub struct Lesson {
     pub entry_id: String,
     pub mode: LessonMode,
     pub completed: bool,
+    #[serde(default)]
+    activities: Vec<LessonMode>,
+}
+
+impl Lesson {
+    /// Activities in this lesson. Older single-activity records have none stored.
+    pub fn plan(&self) -> Vec<LessonMode> {
+        if !self.activities.is_empty() {
+            return self.activities.clone();
+        }
+        if self.mode == LessonMode::Mixed {
+            vec![LessonMode::Read]
+        } else {
+            vec![self.mode]
+        }
+    }
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -65,7 +102,7 @@ impl LessonStore {
         &self,
         entries: &'a [Entry],
         requested_mode: Option<LessonMode>,
-        default_mode: LessonMode,
+        default_mode: Option<LessonMode>,
     ) -> Result<(Lesson, &'a Entry)> {
         let _lock = self.lock()?;
         let mut state: LessonState = load_versioned(&self.path, STATE_VERSION)?;
@@ -92,7 +129,7 @@ impl LessonStore {
 
         let mode = requested_mode
             .or(saved.map(|lesson| lesson.mode))
-            .unwrap_or(default_mode);
+            .or(default_mode);
         self.begin(&mut state, entries, mode)
     }
 
@@ -111,27 +148,35 @@ impl LessonStore {
         &self,
         entries: &'a [Entry],
         requested_mode: Option<LessonMode>,
-        default_mode: LessonMode,
+        default_mode: Option<LessonMode>,
     ) -> Result<(Lesson, &'a Entry)> {
         let _lock = self.lock()?;
         let mut state: LessonState = load_versioned(&self.path, STATE_VERSION)?;
         if let Some(lessons) = state.days.get_mut(&self.date) {
             lessons.remove(&self.source);
         }
-        self.begin(&mut state, entries, requested_mode.unwrap_or(default_mode))
+        self.begin(&mut state, entries, requested_mode.or(default_mode))
     }
 
     fn begin<'a>(
         &self,
         state: &mut LessonState,
         entries: &'a [Entry],
-        mode: LessonMode,
+        mode: Option<LessonMode>,
     ) -> Result<(Lesson, &'a Entry)> {
         let entry = crate::daily::daily(entries, &self.date);
+        let (mode, activities) = match mode {
+            Some(LessonMode::Mixed) | None => (
+                LessonMode::Mixed,
+                compose(&format!("{}:{}", self.date, self.source), entry),
+            ),
+            Some(mode) => (mode, vec![mode]),
+        };
         let lesson = Lesson {
             entry_id: entry.id.clone(),
             mode,
             completed: false,
+            activities,
         };
         state
             .days
@@ -150,7 +195,7 @@ impl LessonStore {
             .get_mut(&self.date)
             .and_then(|lessons| lessons.get_mut(&self.source))
             .context("the daily lesson no longer exists")?;
-        if lesson.entry_id != started.entry_id || lesson.mode != started.mode {
+        if lesson.entry_id != started.entry_id || lesson.plan() != started.plan() {
             bail!("the daily lesson changed; start it again");
         }
         if !lesson.completed {
@@ -181,14 +226,14 @@ mod tests {
         assert!(!dir.join("lessons.json").exists());
 
         let (first, _) = store
-            .start(&entries, Some(LessonMode::Recall), LessonMode::Read)
+            .start(&entries, Some(LessonMode::Recall), Some(LessonMode::Read))
             .unwrap();
         assert!(!store.status().unwrap().unwrap().completed);
         store.complete(&first).unwrap();
         assert!(store.status().unwrap().unwrap().completed);
 
         let (second, _) = store
-            .restart(&entries, Some(LessonMode::Choice), LessonMode::Read)
+            .restart(&entries, Some(LessonMode::Choice), Some(LessonMode::Read))
             .unwrap();
         assert_eq!(second.mode, LessonMode::Choice);
         assert!(!second.completed);
@@ -214,10 +259,11 @@ mod tests {
         .unwrap();
         let store = LessonStore::new(&dir, "2026-12-01".to_owned(), None).unwrap();
         let (lesson, entry) = store
-            .start(&entries, Some(LessonMode::Recall), LessonMode::Read)
+            .start(&entries, Some(LessonMode::Recall), Some(LessonMode::Read))
             .unwrap();
         assert_eq!(entry.id, entries[0].id);
         assert_eq!(lesson.mode, LessonMode::Read);
+        assert_eq!(lesson.plan(), vec![LessonMode::Read]);
         assert!(lesson.completed);
         fs::remove_dir_all(dir).ok();
     }
@@ -228,14 +274,50 @@ mod tests {
         let entries = content::load().expect("embedded content");
         let store = LessonStore::new(&dir, "2026-12-01".to_owned(), None).unwrap();
 
-        let (lesson, _) = store.start(&entries, None, LessonMode::Choice).unwrap();
+        let (lesson, _) = store
+            .start(&entries, None, Some(LessonMode::Choice))
+            .unwrap();
         assert_eq!(lesson.mode, LessonMode::Choice);
-        let (saved, _) = store.start(&entries, None, LessonMode::Recall).unwrap();
+        let (saved, _) = store
+            .start(&entries, None, Some(LessonMode::Recall))
+            .unwrap();
         assert_eq!(saved.mode, LessonMode::Choice);
         let (explicit, _) = store
-            .restart(&entries, Some(LessonMode::Vocabulary), LessonMode::Read)
+            .restart(
+                &entries,
+                Some(LessonMode::Vocabulary),
+                Some(LessonMode::Read),
+            )
             .unwrap();
         assert_eq!(explicit.mode, LessonMode::Vocabulary);
+        fs::remove_dir_all(dir).ok();
+    }
+
+    #[test]
+    fn mixed_sessions_have_a_stable_plan_and_focused_modes_stay_single() {
+        let dir = std::env::temp_dir().join(format!("dicho-lesson-mixed-{}", std::process::id()));
+        let entries = content::load().expect("embedded content");
+        let store = LessonStore::new(&dir, "2026-12-01".to_owned(), None).unwrap();
+
+        let (lesson, entry) = store.start(&entries, None, None).unwrap();
+        let plan = lesson.plan();
+        assert_eq!(lesson.mode, LessonMode::Mixed);
+        assert_eq!(plan.len(), 3);
+        assert_eq!(plan[0], LessonMode::Read);
+        assert_eq!(plan[2], LessonMode::Recall);
+        assert!(matches!(
+            plan[1],
+            LessonMode::Choice | LessonMode::Vocabulary
+        ));
+
+        let (again, _) = store.start(&entries, None, None).unwrap();
+        assert_eq!(again.entry_id, entry.id);
+        assert_eq!(again.plan(), plan);
+
+        let (focused, _) = store
+            .restart(&entries, Some(LessonMode::Recall), None)
+            .unwrap();
+        assert_eq!(focused.plan(), vec![LessonMode::Recall]);
         fs::remove_dir_all(dir).ok();
     }
 
@@ -247,25 +329,13 @@ mod tests {
         let first = LessonStore::new(&dir, "2026-12-01".to_owned(), None).unwrap();
         let next = LessonStore::new(&dir, "2026-12-02".to_owned(), None).unwrap();
 
-        let (started, _) = first.start(&entries, None, LessonMode::Read).unwrap();
-        next.start(&entries, None, LessonMode::Read).unwrap();
+        let (started, _) = first.start(&entries, None, None).unwrap();
+        next.start(&entries, None, None).unwrap();
         first.complete(&started).unwrap();
         first.complete(&started).unwrap();
 
-        assert!(
-            first
-                .start(&entries, None, LessonMode::Read)
-                .unwrap()
-                .0
-                .completed
-        );
-        assert!(
-            !next
-                .start(&entries, None, LessonMode::Read)
-                .unwrap()
-                .0
-                .completed
-        );
+        assert!(first.start(&entries, None, None).unwrap().0.completed);
+        assert!(!next.start(&entries, None, None).unwrap().0.completed);
         fs::remove_dir_all(dir).ok();
     }
 }

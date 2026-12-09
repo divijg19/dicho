@@ -204,4 +204,9 @@
 - Reject a zero history limit and edits with no options. Keep embedded rotation files free of an empty `sources` field.
 - Update the roadmap, workflow documentation, and release metadata.
 
+## v0.5.9: Daily lesson sessions
+
+- Compose a new lesson from a read activity, a recognition game, and a recall activity, with progress and a closing summary.
+- Keep `--mode` as a single focused activity and preserve older single-activity lesson records.
+
 Version milestones are tracked here until tagging begins at v0.3.x.
