@@ -15,15 +15,22 @@ pub(super) fn run(
     terminal: &mut Terminal,
     is_bare: bool,
     requested_mode: Option<LessonMode>,
+    restart: bool,
 ) -> Result<()> {
     let date = daily::today()?;
     let store = LessonStore::new(&storage::Store::data_dir()?, date.clone(), source)?;
-    let (lesson, entry) = store.start(entries, requested_mode)?;
+    let (lesson, entry) = if restart {
+        store.restart(entries, requested_mode)?
+    } else {
+        store.start(entries, requested_mode)?
+    };
     if lesson.completed {
         return if is_bare {
             entries::encounter(entries, terminal, true)
         } else {
-            terminal.line("Today's lesson is already complete.")
+            terminal.line(
+                "Today's lesson is already complete. Run 'dicho lesson --restart' to start again.",
+            )
         };
     }
 
@@ -36,8 +43,25 @@ pub(super) fn run(
     if finished {
         store.complete(&lesson)?;
         terminal.line("Lesson complete.")?;
+    } else {
+        terminal.line("Lesson left incomplete. It will restart from the beginning.")?;
     }
     Ok(())
+}
+
+pub(super) fn status(source: Option<&Path>, terminal: &mut Terminal) -> Result<()> {
+    let store = LessonStore::new(&storage::Store::data_dir()?, daily::today()?, source)?;
+    match store.status()? {
+        None => terminal.line("Today's lesson: not started."),
+        Some(lesson) if lesson.completed => terminal.line(&format!(
+            "Today's lesson: complete in {} mode.",
+            lesson.mode.name()
+        )),
+        Some(lesson) => terminal.line(&format!(
+            "Today's lesson: in progress in {} mode. Run 'dicho lesson' to resume or 'dicho lesson --restart' to start over.",
+            lesson.mode.name()
+        )),
+    }
 }
 
 fn choice(entry: &Entry, entries: &[Entry], date: &str, terminal: &mut Terminal) -> Result<bool> {
@@ -80,9 +104,11 @@ fn choice(entry: &Entry, entries: &[Entry], date: &str, terminal: &mut Terminal)
     while let Some(answer) = terminal.prompt(&prompt)? {
         terminal.blank()?;
         let Ok(number) = answer.parse::<usize>() else {
+            terminal.line(&format!("Enter a number from 1 to {}.", options.len()))?;
             continue;
         };
         if !(1..=options.len()).contains(&number) {
+            terminal.line(&format!("Enter a number from 1 to {}.", options.len()))?;
             continue;
         }
         if number == correct + 1 {
@@ -177,6 +203,7 @@ fn read(entry: &Entry, terminal: &mut Terminal) -> Result<bool> {
         if answer.is_empty() {
             return Ok(true);
         }
+        terminal.line("Press Enter to finish, or q to quit.")?;
     }
     Ok(false)
 }
@@ -232,7 +259,10 @@ mod tests {
         assert!(output.contains(&entries[0].es));
         assert!(output.contains(&entries[0].en));
         assert!(output.contains("Translation status: draft"));
-        assert_eq!(output.matches("Press Enter to finish").count(), 2);
+        assert_eq!(
+            output.matches("Press Enter to finish (q to quit)").count(),
+            2
+        );
     }
 
     #[test]

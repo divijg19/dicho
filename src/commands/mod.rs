@@ -17,9 +17,14 @@ pub fn run(command: Option<Command>, source: Option<&Path>, terminal: &mut Termi
     };
 
     match command {
-        None if Terminal::is_interactive() => lesson::run(source, &load()?, terminal, true, None),
+        None if Terminal::is_interactive() => {
+            lesson::run(source, &load()?, terminal, true, None, false)
+        }
         None => entries::encounter(&load()?, terminal, false),
-        Some(Command::Lesson { mode }) => lesson::run(source, &load()?, terminal, false, mode),
+        Some(Command::Lesson { status: true, .. }) => lesson::status(source, terminal),
+        Some(Command::Lesson { mode, restart, .. }) => {
+            lesson::run(source, &load()?, terminal, false, mode, restart)
+        }
         Some(Command::Vocab { command }) => {
             let needs_collection = match &command {
                 VocabCommand::Add { entry_ids, .. } => !entry_ids.is_empty(),

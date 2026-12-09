@@ -83,7 +83,7 @@ mod tests {
         let mut rotation = Rotation::from_path(path.clone()).expect("state should load");
         assert_eq!(rotation.advance("2026-11-29").expect("advance"), 4);
         assert_eq!(rotation.advance("2026-11-30").expect("advance"), 1);
-        fs::remove_dir_all(path.parent().expect("parent")).ok();
+        fs::remove_file(&path).ok();
     }
 
     #[test]
@@ -103,7 +103,7 @@ mod tests {
             rotation.recent().first().map(String::as_str),
             Some("entry-2")
         );
-        fs::remove_dir_all(path.parent().expect("parent")).ok();
+        fs::remove_file(&path).ok();
     }
 
     #[test]
@@ -112,6 +112,6 @@ mod tests {
         fs::create_dir_all(path.parent().expect("parent")).expect("directory");
         fs::write(&path, "{\"version\":9,\"date\":\"\",\"count\":0}").expect("fixture");
         assert!(Rotation::from_path(path.clone()).is_err());
-        fs::remove_dir_all(path.parent().expect("parent")).ok();
+        fs::remove_file(&path).ok();
     }
 }
