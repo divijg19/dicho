@@ -4,7 +4,7 @@ A Spanish language companion for your terminal.
 
 `dicho` is a local-first, offline-capable command-line tool whose purpose is to make Spanish a recurring part of everyday computing. It combines curated expressions and literature, a personal vocabulary collection, learning history, linguistic analysis, and personalised content discovery.
 
-> Status: v0.5.6. Daily lessons support four modes, and `dicho --help` shows how to get started. Translations are drafts awaiting review.
+> Status: v0.5.7. Daily lessons support four modes, and `dicho --help` shows how to get started. Translations are drafts awaiting review.
 
 ## Principles
 
@@ -93,7 +93,7 @@ Use `dicho --help` for examples and `dicho <command> --help` for command options
 | `dicho vocab save <id>` | Mark a vocabulary item as saved |
 | `dicho vocab unsave <id>` | Remove the saved flag |
 
-The `--source` flag is global and can be used with any content command. It expects a JSONL file following the curated schema. `browse` and `search` accept `--category`, `--tag`, `--min-difficulty`, and `--max-difficulty`. `history` accepts `--limit`. `vocab add` accepts `--example`, `--notes`, and repeated `--entry` flags to associate an item with curated entries. `vocab edit` accepts `--meaning`, `--example`, `--notes`, `--clear-example`, `--clear-notes`, `--add-entry`, and `--remove-entry`. `vocab list` accepts `--search`, `--saved`, and `--entry`, and prints items in term order. Saved entries, personal vocabulary, and daily rotation live in versioned local files under the XDG data directory; history is append-only. Set `DICHO_DATA_DIR` to choose a different data location. Daily encounters are recorded once per UTC date.
+The `--source` flag is global and can be used with any content command. It expects a JSONL file following the curated schema. `browse` and `search` accept `--category`, `--tag`, `--min-difficulty`, and `--max-difficulty`. `history` accepts `--limit`. `vocab add` accepts `--example`, `--notes`, and repeated `--entry` flags to associate an item with curated entries. `vocab edit` accepts `--meaning`, `--example`, `--notes`, `--clear-example`, `--clear-notes`, `--add-entry`, and `--remove-entry`. `vocab list` accepts `--search`, `--saved`, and `--entry`, and prints items in term order. Saved entries, personal vocabulary, and daily rotation live in versioned local files under the XDG data directory; history is append-only. Daily rotation is tracked separately for each content source. Set `DICHO_DATA_DIR` to choose a different data location. Daily encounters are recorded once per UTC date.
 
 Search is case insensitive and ignores Spanish accents, so `abarca` finds `abarca` in either form. Punctuation is ignored too. Matching is by whole word by default. Add `--substring` to match inside words. Vocabulary search matches inside words instead.
 

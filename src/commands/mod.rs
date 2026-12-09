@@ -35,7 +35,7 @@ pub fn run(
                 default_mode,
             },
         ),
-        None => entries::encounter(&load()?, terminal, false),
+        None => entries::encounter(&load()?, source, terminal, false),
         Some(Command::Lesson { status: true, .. }) => lesson::status(source, terminal),
         Some(Command::Lesson {
             mode,

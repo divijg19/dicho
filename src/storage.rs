@@ -1,5 +1,5 @@
 use std::collections::HashSet;
-use std::fs;
+use std::fs::{self, File, OpenOptions};
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
@@ -7,6 +7,43 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
 const STATE_VERSION: u32 = 1;
+
+/// Stable key for the active content source. The embedded collection is `embedded`.
+pub fn source_key(source: Option<&Path>) -> Result<String> {
+    match source {
+        None => Ok("embedded".to_owned()),
+        Some(path) => {
+            let canonical = path
+                .canonicalize()
+                .with_context(|| format!("cannot resolve content source {}", path.display()))?;
+            // Encode every byte so non-UTF-8 paths also have distinct keys.
+            Ok(canonical
+                .as_os_str()
+                .as_encoded_bytes()
+                .iter()
+                .map(|byte| format!("{byte:02x}"))
+                .collect())
+        }
+    }
+}
+
+/// Lock a state file through a sibling lock file.
+///
+/// The lock file is separate from the state so atomic replacement of the
+/// state keeps the lock valid.
+pub fn lock_state(path: &Path) -> Result<File> {
+    let lock = path.with_extension("lock");
+    fs::create_dir_all(lock.parent().context("state path has no parent")?)?;
+    let file = OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(&lock)
+        .with_context(|| format!("cannot open {}", lock.display()))?;
+    file.lock()
+        .with_context(|| format!("cannot lock {}", lock.display()))?;
+    Ok(file)
+}
 
 /// A versioned JSON envelope. The version stays a sibling of the stored data
 /// so existing files keep their original shape.

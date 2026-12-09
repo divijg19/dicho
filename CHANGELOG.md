@@ -192,4 +192,9 @@
 - Add a `lesson_mode` config option for new lessons, with explicit `--mode` taking precedence.
 - Update Rust and Python dependencies.
 
+## v0.5.7: Consistent daily encounters across sources
+
+- Scope daily rotation to the active content source while keeping existing embedded rotation files valid.
+- Save the counter and recent list together under a file lock so overlapping invocations do not lose counts.
+
 Version milestones are tracked here until tagging begins at v0.3.x.
