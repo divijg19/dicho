@@ -1,3 +1,5 @@
+use std::path::Path;
+
 use anyhow::{Result, anyhow};
 
 use crate::cli::Command;
@@ -8,23 +10,25 @@ use super::{find_entry, print_lines};
 
 pub(super) fn encounter(
     entries: &[Entry],
+    source: Option<&Path>,
     terminal: &mut io::Terminal,
     after_lesson: bool,
 ) -> Result<()> {
     let date = daily::today()?;
     let daily_entry = daily::daily(entries, &date);
-    let mut rotation = daily_state::Rotation::load()?;
-    let count = rotation.advance(&date)?;
+    let mut rotation = daily_state::Rotation::load(source)?;
+    let count = rotation.advance(&date);
     if count == 1 && !after_lesson {
         display::print_entry(terminal, daily_entry, "Daily Spanish")?;
         history::record_daily_if_new(&date, &daily_entry.id)?;
-        rotation.remember(&daily_entry.id)
+        rotation.remember(&daily_entry.id);
     } else {
         let chosen =
             daily::rotating_excluding(entries, &date, count, rotation.recent(), &daily_entry.id);
         display::print_entry(terminal, chosen, "Spanish encounter")?;
-        rotation.remember(&chosen.id)
+        rotation.remember(&chosen.id);
     }
+    rotation.save()
 }
 
 pub(super) fn run(command: Command, entries: &[Entry], terminal: &mut io::Terminal) -> Result<()> {

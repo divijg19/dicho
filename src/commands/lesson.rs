@@ -51,7 +51,7 @@ pub(super) fn run(
     };
     if lesson.completed {
         return if is_bare {
-            entries::encounter(entries, terminal, true)
+            entries::encounter(entries, source, terminal, true)
         } else {
             terminal.line(
                 "Today's lesson is already complete. Run 'dicho lesson --restart' to start again.",

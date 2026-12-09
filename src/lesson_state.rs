@@ -1,5 +1,5 @@
 use std::collections::BTreeMap;
-use std::fs::{self, File, OpenOptions};
+use std::fs::File;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
@@ -7,7 +7,7 @@ use clap::ValueEnum;
 use serde::{Deserialize, Serialize};
 
 use crate::content::Entry;
-use crate::storage::{load_versioned, save_versioned};
+use crate::storage::{load_versioned, lock_state, save_versioned, source_key};
 
 const STATE_VERSION: u32 = 1;
 
@@ -53,21 +53,7 @@ pub struct LessonStore {
 
 impl LessonStore {
     pub fn new(data_dir: &Path, date: String, source: Option<&Path>) -> Result<Self> {
-        let source = match source {
-            None => "embedded".to_owned(),
-            Some(path) => {
-                let canonical = path
-                    .canonicalize()
-                    .with_context(|| format!("cannot resolve content source {}", path.display()))?;
-                // Encode the full path so non-UTF-8 paths also have distinct keys.
-                canonical
-                    .as_os_str()
-                    .as_encoded_bytes()
-                    .iter()
-                    .map(|byte| format!("{byte:02x}"))
-                    .collect()
-            }
-        };
+        let source = source_key(source)?;
         Ok(Self {
             path: data_dir.join("lessons.json"),
             date,
@@ -175,18 +161,7 @@ impl LessonStore {
     }
 
     fn lock(&self) -> Result<File> {
-        let path = self.path.with_extension("lock");
-        fs::create_dir_all(path.parent().context("lesson state path has no parent")?)?;
-        let file = OpenOptions::new()
-            .write(true)
-            .create(true)
-            .truncate(false)
-            .open(&path)
-            .with_context(|| format!("cannot open {}", path.display()))?;
-        // Lock a separate file so atomic replacement of the state keeps the lock valid.
-        file.lock()
-            .with_context(|| format!("cannot lock {}", path.display()))?;
-        Ok(file)
+        lock_state(&self.path)
     }
 }
 
@@ -194,6 +169,7 @@ impl LessonStore {
 mod tests {
     use super::*;
     use crate::content;
+    use std::fs;
 
     #[test]
     fn status_reports_without_writing_and_restart_replaces_the_lesson() {
