@@ -1,4 +1,4 @@
-use anyhow::{Result, anyhow};
+use anyhow::{Result, anyhow, bail};
 
 use crate::cli::VocabCommand;
 use crate::content::Entry;
@@ -17,6 +17,14 @@ pub fn run(command: VocabCommand, entries: &[Entry], terminal: &mut io::Terminal
             notes,
             entry_ids,
         } => {
+            let term = term.trim().to_owned();
+            let meaning = meaning.trim().to_owned();
+            if term.is_empty() {
+                bail!("term must not be empty");
+            }
+            if meaning.is_empty() {
+                bail!("meaning must not be empty");
+            }
             for id in &entry_ids {
                 find_entry(entries, id)?;
             }
@@ -81,6 +89,9 @@ pub fn run(command: VocabCommand, entries: &[Entry], terminal: &mut io::Terminal
             }
         }
         VocabCommand::Search { query } => {
+            if query.trim().is_empty() {
+                bail!("vocabulary search query must not be empty");
+            }
             let mut found: Vec<&vocab::VocabItem> = items
                 .iter()
                 .filter(|item| vocab::matches(item, &query))
@@ -109,6 +120,16 @@ pub fn run(command: VocabCommand, entries: &[Entry], terminal: &mut io::Terminal
             add_entries,
             remove_entries,
         } => {
+            if meaning.is_none()
+                && example.is_none()
+                && notes.is_none()
+                && !clear_example
+                && !clear_notes
+                && add_entries.is_empty()
+                && remove_entries.is_empty()
+            {
+                bail!("nothing to change; pass at least one option");
+            }
             for entry_id in &add_entries {
                 find_entry(entries, entry_id)?;
             }
@@ -117,7 +138,11 @@ pub fn run(command: VocabCommand, entries: &[Entry], terminal: &mut io::Terminal
                 .position(|item| item.id == id)
                 .ok_or_else(|| anyhow!("no vocabulary item with id '{id}'"))?;
             if let Some(value) = meaning {
-                items[position].meaning = value;
+                let value = value.trim();
+                if value.is_empty() {
+                    bail!("meaning must not be empty");
+                }
+                items[position].meaning = value.to_owned();
             }
             if let Some(value) = example {
                 items[position].example = Some(value);

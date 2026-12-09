@@ -5,7 +5,7 @@ use anyhow::Result;
 use crate::content::{Entry, TranslationStatus};
 use crate::io::Terminal;
 use crate::lesson_state::{LessonMode, LessonStore};
-use crate::{daily, display, id, storage};
+use crate::{daily, display, id, search, storage};
 
 use super::entries;
 
@@ -179,10 +179,7 @@ fn recall(entry: &Entry, terminal: &mut Terminal) -> Result<bool> {
     let Some(answer) = nonblank_answer(terminal, "Write the Spanish entry (q to quit):")? else {
         return Ok(false);
     };
-    let matches = answer
-        .split_whitespace()
-        .map(str::to_lowercase)
-        .eq(entry.es.split_whitespace().map(str::to_lowercase));
+    let matches = search::same_words(&answer, &entry.es);
     let feedback = if matches {
         "Your answer matches the reference."
     } else {
@@ -304,7 +301,7 @@ mod tests {
     fn recall_reprompts_on_blank_and_matches_case_and_spacing() {
         let mut entry = content::load().expect("embedded content").remove(0);
         entry.es = "¡Buenos días!".to_owned();
-        let (mut terminal, output) = Terminal::scripted(&["  ", "¡BUENOS   DÍAS!"]);
+        let (mut terminal, output) = Terminal::scripted(&["  ", "buenos DIAS"]);
         assert!(recall(&entry, &mut terminal).expect("recall lesson"));
         let output = output.text();
         let (prompt, reference) = output.split_once("Reference: ").expect("reference reveal");

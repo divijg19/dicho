@@ -197,4 +197,11 @@
 - Scope daily rotation to the active content source while keeping existing embedded rotation files valid.
 - Save the counter and recent list together under a file lock so overlapping invocations do not lose counts.
 
+## v0.5.8: CLI ergonomics and v0.5 wrap-up
+
+- Compare recall answers ignoring case, accents, punctuation, and spacing.
+- List valid categories when a category filter is rejected, and require nonblank vocabulary terms, meanings, and search queries.
+- Reject a zero history limit and edits with no options. Keep embedded rotation files free of an empty `sources` field.
+- Update the roadmap, workflow documentation, and release metadata.
+
 Version milestones are tracked here until tagging begins at v0.3.x.

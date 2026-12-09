@@ -33,7 +33,7 @@ struct DailyState {
     count: u32,
     #[serde(default)]
     recent: Vec<String>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     sources: BTreeMap<String, DailyData>,
 }
 
@@ -79,9 +79,9 @@ impl Rotation {
     }
 
     fn from_path(path: PathBuf, source: Option<&Path>) -> Result<Self> {
+        let source = source_key(source)?;
         let lock = lock_state(&path)?;
         let state: DailyState = load_versioned(&path, STATE_VERSION)?;
-        let source = source_key(source)?;
         let data = state.get(&source);
         Ok(Self {
             path,
@@ -148,6 +148,11 @@ mod tests {
         assert_eq!(rotation.advance("2026-11-29"), 4);
         assert_eq!(rotation.advance("2026-11-30"), 1);
         rotation.save().expect("save");
+        assert!(
+            !fs::read_to_string(&path)
+                .expect("state")
+                .contains("sources")
+        );
         cleanup(&path);
     }
 
