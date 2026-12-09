@@ -66,6 +66,43 @@ fn local_commands_only_require_content_when_they_use_it() {
 }
 
 #[test]
+fn config_lesson_mode_is_used_for_new_lessons() {
+    let dir = temp_data_dir("config-lesson-mode");
+    let command = || {
+        let mut command = dicho();
+        command
+            .env("DICHO_CONFIG_DIR", &dir)
+            .env("DICHO_DATA_DIR", &dir);
+        command
+    };
+    fs::write(dir.join("config.json"), "{\"lesson_mode\":\"recall\"}")
+        .expect("config should be written");
+    command()
+        .arg("lesson")
+        .write_stdin("q\n")
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("Daily Spanish recall"));
+
+    fs::write(dir.join("config.json"), "{\"lesson_mode\":\"choice\"}")
+        .expect("config should be written");
+    command()
+        .arg("lesson")
+        .write_stdin("q\n")
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("Daily Spanish recall"));
+
+    command()
+        .args(["lesson", "--restart", "--mode", "read"])
+        .write_stdin("q\n")
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("Daily Spanish lesson"));
+    fs::remove_dir_all(dir).ok();
+}
+
+#[test]
 fn external_content_source_is_used() {
     let dir = temp_data_dir("source");
     let path = dir.join("custom.jsonl");

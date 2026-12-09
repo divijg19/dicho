@@ -79,6 +79,7 @@ impl LessonStore {
         &self,
         entries: &'a [Entry],
         requested_mode: Option<LessonMode>,
+        default_mode: LessonMode,
     ) -> Result<(Lesson, &'a Entry)> {
         let _lock = self.lock()?;
         let mut state: LessonState = load_versioned(&self.path, STATE_VERSION)?;
@@ -105,7 +106,7 @@ impl LessonStore {
 
         let mode = requested_mode
             .or(saved.map(|lesson| lesson.mode))
-            .unwrap_or_default();
+            .unwrap_or(default_mode);
         self.begin(&mut state, entries, mode)
     }
 
@@ -124,13 +125,14 @@ impl LessonStore {
         &self,
         entries: &'a [Entry],
         requested_mode: Option<LessonMode>,
+        default_mode: LessonMode,
     ) -> Result<(Lesson, &'a Entry)> {
         let _lock = self.lock()?;
         let mut state: LessonState = load_versioned(&self.path, STATE_VERSION)?;
         if let Some(lessons) = state.days.get_mut(&self.date) {
             lessons.remove(&self.source);
         }
-        self.begin(&mut state, entries, requested_mode.unwrap_or_default())
+        self.begin(&mut state, entries, requested_mode.unwrap_or(default_mode))
     }
 
     fn begin<'a>(
@@ -202,12 +204,16 @@ mod tests {
         assert!(store.status().unwrap().is_none());
         assert!(!dir.join("lessons.json").exists());
 
-        let (first, _) = store.start(&entries, Some(LessonMode::Recall)).unwrap();
+        let (first, _) = store
+            .start(&entries, Some(LessonMode::Recall), LessonMode::Read)
+            .unwrap();
         assert!(!store.status().unwrap().unwrap().completed);
         store.complete(&first).unwrap();
         assert!(store.status().unwrap().unwrap().completed);
 
-        let (second, _) = store.restart(&entries, Some(LessonMode::Choice)).unwrap();
+        let (second, _) = store
+            .restart(&entries, Some(LessonMode::Choice), LessonMode::Read)
+            .unwrap();
         assert_eq!(second.mode, LessonMode::Choice);
         assert!(!second.completed);
         assert_eq!(store.status().unwrap().unwrap().mode, LessonMode::Choice);
@@ -231,10 +237,29 @@ mod tests {
         )
         .unwrap();
         let store = LessonStore::new(&dir, "2026-12-01".to_owned(), None).unwrap();
-        let (lesson, entry) = store.start(&entries, Some(LessonMode::Recall)).unwrap();
+        let (lesson, entry) = store
+            .start(&entries, Some(LessonMode::Recall), LessonMode::Read)
+            .unwrap();
         assert_eq!(entry.id, entries[0].id);
         assert_eq!(lesson.mode, LessonMode::Read);
         assert!(lesson.completed);
+        fs::remove_dir_all(dir).ok();
+    }
+
+    #[test]
+    fn default_mode_applies_only_to_new_lessons() {
+        let dir = std::env::temp_dir().join(format!("dicho-lesson-default-{}", std::process::id()));
+        let entries = content::load().expect("embedded content");
+        let store = LessonStore::new(&dir, "2026-12-01".to_owned(), None).unwrap();
+
+        let (lesson, _) = store.start(&entries, None, LessonMode::Choice).unwrap();
+        assert_eq!(lesson.mode, LessonMode::Choice);
+        let (saved, _) = store.start(&entries, None, LessonMode::Recall).unwrap();
+        assert_eq!(saved.mode, LessonMode::Choice);
+        let (explicit, _) = store
+            .restart(&entries, Some(LessonMode::Vocabulary), LessonMode::Read)
+            .unwrap();
+        assert_eq!(explicit.mode, LessonMode::Vocabulary);
         fs::remove_dir_all(dir).ok();
     }
 
@@ -246,13 +271,25 @@ mod tests {
         let first = LessonStore::new(&dir, "2026-12-01".to_owned(), None).unwrap();
         let next = LessonStore::new(&dir, "2026-12-02".to_owned(), None).unwrap();
 
-        let (started, _) = first.start(&entries, None).unwrap();
-        next.start(&entries, None).unwrap();
+        let (started, _) = first.start(&entries, None, LessonMode::Read).unwrap();
+        next.start(&entries, None, LessonMode::Read).unwrap();
         first.complete(&started).unwrap();
         first.complete(&started).unwrap();
 
-        assert!(first.start(&entries, None).unwrap().0.completed);
-        assert!(!next.start(&entries, None).unwrap().0.completed);
+        assert!(
+            first
+                .start(&entries, None, LessonMode::Read)
+                .unwrap()
+                .0
+                .completed
+        );
+        assert!(
+            !next
+                .start(&entries, None, LessonMode::Read)
+                .unwrap()
+                .0
+                .completed
+        );
         fs::remove_dir_all(dir).ok();
     }
 }

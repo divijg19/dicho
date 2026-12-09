@@ -26,5 +26,10 @@ fn main() -> Result<()> {
     let source = cli.source.or(config.source);
     let mut terminal = io::Terminal::system(color);
 
-    commands::run(cli.command, source.as_deref(), &mut terminal)
+    commands::run(
+        cli.command,
+        source.as_deref(),
+        config.lesson_mode.unwrap_or_default(),
+        &mut terminal,
+    )
 }

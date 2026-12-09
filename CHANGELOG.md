@@ -186,4 +186,10 @@
 - Add `dicho lesson --restart [--mode <mode>]` to discard an unfinished lesson and start over.
 - Name the next step when a lesson is cancelled or choice input is invalid.
 
+## v0.5.6: Practice lessons and a default mode
+
+- Add `dicho lesson --practice [--mode <mode>]` without changing daily completion, rotation, or history.
+- Add a `lesson_mode` config option for new lessons, with explicit `--mode` taking precedence.
+- Update Rust and Python dependencies.
+
 Version milestones are tracked here until tagging begins at v0.3.x.
