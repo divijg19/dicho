@@ -4,7 +4,7 @@ A Spanish language companion for your terminal.
 
 `dicho` is a local-first, offline-capable command-line tool whose purpose is to make Spanish a recurring part of everyday computing. It combines curated expressions and literature, a personal vocabulary collection, learning history, linguistic analysis, and personalised content discovery.
 
-> Status: v0.5.7. Daily lessons support four modes, and `dicho --help` shows how to get started. Translations are drafts awaiting review.
+> Status: v0.5.8. Daily lessons support four modes, and `dicho --help` shows how to get started. Translations are drafts awaiting review.
 
 ## Principles
 
@@ -30,7 +30,7 @@ uv run --project python python -m dicho_data stats                    # corpus s
 
 When stdin and stdout are terminals, `dicho` opens today's lesson. In read mode it shows one Spanish entry, its English translation, and featured vocabulary. Press Enter to finish or type `q` to leave it incomplete. After completion, bare `dicho` shows rotating encounters that avoid the last ten seen items. Progress is tracked locally in `lessons.json` under the data directory, per UTC date and content source. `dicho lesson` runs the lesson explicitly and accepts piped input.
 
-Start in recall mode with `dicho lesson --mode recall`. Read the English prompt, write the Spanish entry, and compare your answer with the reference. The comparison ignores case and spacing; different wording can still be valid. Read is the default for a new lesson. Bare `dicho` in a terminal and `dicho lesson` both restart unfinished lessons in their saved mode. Choose a mode before starting; it cannot be changed while that lesson is in progress.
+Start in recall mode with `dicho lesson --mode recall`. Read the English prompt, write the Spanish entry, and compare your answer with the reference. The comparison ignores case, accents, punctuation, and spacing; different wording can still be valid. Read is the default for a new lesson. Bare `dicho` in a terminal and `dicho lesson` both restart unfinished lessons in their saved mode. Choose a mode before starting; it cannot be changed while that lesson is in progress.
 
 Start with `dicho lesson --mode vocabulary` to see the featured term in its Spanish entry and try its English meaning. The curated gloss is revealed after your answer. The lesson leaves your personal vocabulary unchanged.
 

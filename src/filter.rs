@@ -24,7 +24,10 @@ pub fn apply(entries: &[Entry], filters: &Filters) -> Result<Vec<Entry>> {
     let category = match &filters.category {
         Some(value) => match Category::parse(&fold(value)) {
             Some(category) => Some(category),
-            None => bail!("unknown category '{value}'"),
+            None => {
+                let expected = Category::ALL.map(Category::as_str).join(", ");
+                bail!("unknown category '{value}' (expected one of: {expected})")
+            }
         },
         None => None,
     };
@@ -118,7 +121,8 @@ mod tests {
             category: Some("unknown".to_owned()),
             ..Filters::default()
         };
-        assert!(apply(&entries(), &bad_category).is_err());
+        let error = apply(&entries(), &bad_category).expect_err("category should be rejected");
+        assert!(error.to_string().contains("expected one of: proverb"));
 
         let bad_range = Filters {
             min_difficulty: Some(0.8),

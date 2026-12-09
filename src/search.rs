@@ -33,6 +33,13 @@ fn words(text: &str) -> impl Iterator<Item = &str> + '_ {
         .filter(|word| !word.is_empty())
 }
 
+/// Compare text ignoring case, Spanish accents, punctuation, and spacing.
+pub fn same_words(left: &str, right: &str) -> bool {
+    let left = fold(left);
+    let right = fold(right);
+    words(&left).eq(words(&right))
+}
+
 struct Doc {
     text: String,
     words: HashSet<String>,
@@ -135,6 +142,14 @@ mod tests {
         let index = SearchIndex::new(&collection);
         let query = Query::parse(decomposed, false);
         assert!(index.matches(position(&collection, "refran-010"), &query));
+    }
+
+    #[test]
+    fn same_words_ignores_case_accents_punctuation_and_spacing() {
+        assert!(same_words("¡Buenos días!", "  buenos   DIAS "));
+        assert!(same_words("¿Qué tal?", "que tal"));
+        assert!(!same_words("buenos días", "buenas noches"));
+        assert!(!same_words("hola", "hola mundo"));
     }
 
     #[test]

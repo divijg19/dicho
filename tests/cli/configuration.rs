@@ -103,6 +103,56 @@ fn config_lesson_mode_is_used_for_new_lessons() {
 }
 
 #[test]
+fn vocabulary_input_is_validated() {
+    let dir = temp_data_dir("vocab-validation");
+    for args in [
+        vec!["vocab", "add", "  ", "--meaning", "hello"],
+        vec!["vocab", "add", "hola", "--meaning", "  "],
+        vec!["vocab", "search", " "],
+        vec!["vocab", "edit", "missing"],
+    ] {
+        dicho()
+            .env("DICHO_DATA_DIR", &dir)
+            .args(args)
+            .assert()
+            .failure();
+    }
+    dicho()
+        .env("DICHO_DATA_DIR", &dir)
+        .args(["vocab", "add", "hola", "--meaning", "hello"])
+        .assert()
+        .success();
+    let listing = dicho()
+        .env("DICHO_DATA_DIR", &dir)
+        .args(["vocab", "list"])
+        .output()
+        .expect("command should run");
+    let id = String::from_utf8_lossy(&listing.stdout)
+        .lines()
+        .next()
+        .expect("one item")
+        .split_whitespace()
+        .next()
+        .expect("identifier")
+        .to_owned();
+    dicho()
+        .env("DICHO_DATA_DIR", &dir)
+        .args(["vocab", "edit", &id, "--meaning", " "])
+        .assert()
+        .failure();
+    fs::remove_dir_all(dir).ok();
+}
+
+#[test]
+fn history_limit_must_be_positive() {
+    dicho()
+        .args(["history", "--limit", "0"])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("history limit must be at least 1"));
+}
+
+#[test]
 fn external_content_source_is_used() {
     let dir = temp_data_dir("source");
     let path = dir.join("custom.jsonl");

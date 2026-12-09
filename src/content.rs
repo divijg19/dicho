@@ -20,6 +20,16 @@ pub enum Category {
 }
 
 impl Category {
+    pub const ALL: [Self; 7] = [
+        Self::Proverb,
+        Self::Saying,
+        Self::Expression,
+        Self::LiteraryQuote,
+        Self::LiteraryExcerpt,
+        Self::UsefulSentence,
+        Self::GradedMaterial,
+    ];
+
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Proverb => "proverb",
