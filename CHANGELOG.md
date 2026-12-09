@@ -209,4 +209,9 @@
 - Compose a new lesson from a read activity, a recognition game, and a recall activity, with progress and a closing summary.
 - Keep `--mode` as a single focused activity and preserve older single-activity lesson records.
 
+## v0.5.10: Resumable sessions and missed-item replay
+
+- Save activity progress and outcomes so an interrupted lesson resumes at the next activity.
+- Replay missed activities once after the main pass, and show activity states in `dicho lesson --status`.
+
 Version milestones are tracked here until tagging begins at v0.3.x.

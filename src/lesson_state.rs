@@ -53,6 +53,25 @@ fn compose(seed: &str, entry: &Entry) -> Vec<LessonMode> {
     vec![LessonMode::Read, recognition, LessonMode::Recall]
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Outcome {
+    /// Finished an activity that has no right answer.
+    Done,
+    Correct,
+    Incorrect,
+}
+
+impl Outcome {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Done => "done",
+            Self::Correct => "correct",
+            Self::Incorrect => "to review",
+        }
+    }
+}
+
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Lesson {
     pub entry_id: String,
@@ -60,6 +79,15 @@ pub struct Lesson {
     pub completed: bool,
     #[serde(default)]
     activities: Vec<LessonMode>,
+    /// Number of activities finished in the main pass.
+    #[serde(default)]
+    position: usize,
+    /// Outcome for each finished activity, aligned with `position`.
+    #[serde(default)]
+    outcomes: Vec<Outcome>,
+    /// Whether missed activities have been replayed.
+    #[serde(default)]
+    replayed: bool,
 }
 
 impl Lesson {
@@ -73,6 +101,28 @@ impl Lesson {
         } else {
             vec![self.mode]
         }
+    }
+
+    pub fn position(&self) -> usize {
+        self.position
+    }
+
+    pub fn outcomes(&self) -> &[Outcome] {
+        &self.outcomes
+    }
+
+    pub fn replayed(&self) -> bool {
+        self.replayed
+    }
+
+    /// Activities that were missed and can be replayed.
+    pub fn missed(&self) -> Vec<LessonMode> {
+        self.plan()
+            .into_iter()
+            .zip(&self.outcomes)
+            .filter(|(_, outcome)| **outcome == Outcome::Incorrect)
+            .map(|(activity, _)| activity)
+            .collect()
     }
 }
 
@@ -177,6 +227,9 @@ impl LessonStore {
             mode,
             completed: false,
             activities,
+            position: 0,
+            outcomes: Vec::new(),
+            replayed: false,
         };
         state
             .days
@@ -203,6 +256,47 @@ impl LessonStore {
             save_versioned(&self.path, STATE_VERSION, &state)?;
         }
         Ok(())
+    }
+
+    /// Record the outcome of the next activity and return the updated lesson.
+    pub fn record(&self, started: &Lesson, outcome: Outcome) -> Result<Lesson> {
+        let _lock = self.lock()?;
+        let mut state: LessonState = load_versioned(&self.path, STATE_VERSION)?;
+        let lesson = state
+            .days
+            .get_mut(&self.date)
+            .and_then(|lessons| lessons.get_mut(&self.source))
+            .context("the daily lesson no longer exists")?;
+        if lesson.entry_id != started.entry_id
+            || lesson.plan() != started.plan()
+            || lesson.position != started.position
+            || lesson.position >= lesson.plan().len()
+        {
+            bail!("the daily lesson changed; start it again");
+        }
+        lesson.outcomes.push(outcome);
+        lesson.position += 1;
+        let updated = lesson.clone();
+        save_versioned(&self.path, STATE_VERSION, &state)?;
+        Ok(updated)
+    }
+
+    /// Mark the missed-activity replay as done.
+    pub fn mark_replayed(&self, started: &Lesson) -> Result<Lesson> {
+        let _lock = self.lock()?;
+        let mut state: LessonState = load_versioned(&self.path, STATE_VERSION)?;
+        let lesson = state
+            .days
+            .get_mut(&self.date)
+            .and_then(|lessons| lessons.get_mut(&self.source))
+            .context("the daily lesson no longer exists")?;
+        if lesson.entry_id != started.entry_id || lesson.plan() != started.plan() {
+            bail!("the daily lesson changed; start it again");
+        }
+        lesson.replayed = true;
+        let updated = lesson.clone();
+        save_versioned(&self.path, STATE_VERSION, &state)?;
+        Ok(updated)
     }
 
     fn lock(&self) -> Result<File> {
