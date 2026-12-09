@@ -48,15 +48,20 @@ fn choice_restarts_with_the_same_options_and_completes_on_a_nonmatching_choice()
     } else {
         1
     };
+    let right_number = if wrong_number == 1 { 2 } else { 1 };
     lesson()
-        .write_stdin(format!("\nwords\n0\n3\n{wrong_number}\n"))
+        .write_stdin(format!("\nwords\n0\n3\n{wrong_number}\n{right_number}\n"))
         .assert()
         .success()
-        .stdout(predicate::str::contains("Choose 1–2").count(5))
+        .stdout(predicate::str::contains("Choose 1–2").count(6))
         .stdout(predicate::str::contains(
             "Your choice differs from the reference.",
         ))
         .stdout(predicate::str::contains(format!("Reference: {reference}")))
+        .stdout(predicate::str::contains("Repaso"))
+        .stdout(predicate::str::contains(
+            "1 missed activity was replayed once.",
+        ))
         .stdout(predicate::str::contains("Lesson complete."));
     lesson().assert().success().stdout(predicate::str::contains(
         "Today's lesson is already complete.",
@@ -174,11 +179,15 @@ fn recall_resumes_the_saved_mode_and_reveals_reference_only_after_an_answer() {
 
     let answer = "Different wording.";
     lesson()
-        .write_stdin(format!("{answer}\n"))
+        .write_stdin(format!("{answer}\nCustom phrase.\n"))
         .assert()
         .success()
         .stdout(predicate::str::contains("Other wording may also be valid."))
         .stdout(predicate::str::contains("Reference: Custom phrase."))
+        .stdout(predicate::str::contains("Repaso"))
+        .stdout(predicate::str::contains(
+            "1 missed activity was replayed once.",
+        ))
         .stdout(predicate::str::contains("Lesson complete."));
     assert!(!fs::read_to_string(path).unwrap().contains(answer));
     lesson().assert().success().stdout(predicate::str::contains(
@@ -215,7 +224,7 @@ fn interrupted_lesson_restarts_until_completed() {
     dicho()
         .env("DICHO_DATA_DIR", &dir)
         .arg("lesson")
-        .write_stdin("\n1\nanswer\n")
+        .write_stdin("\n1\nanswer\nagain\n")
         .assert()
         .success()
         .stdout(predicate::str::contains(
@@ -253,7 +262,7 @@ fn lesson_state_is_separate_for_each_content_source() {
         .arg("lesson")
         .arg("--source")
         .arg(&first)
-        .write_stdin("\n\n1\nanswer\n")
+        .write_stdin("\n\n1\nanswer\nagain\n")
         .assert()
         .success()
         .stdout(predicate::str::contains("Custom phrase."))
@@ -281,7 +290,7 @@ fn a_removed_entry_is_replaced_without_inheriting_completion() {
         .arg("lesson")
         .arg("--source")
         .arg(&source)
-        .write_stdin("\n\n1\nanswer\n")
+        .write_stdin("\n\n1\nanswer\nagain\n")
         .assert()
         .success()
         .stdout(predicate::str::contains("Lesson complete."));
@@ -329,7 +338,9 @@ fn status_is_read_only_and_restart_changes_the_mode() {
     status()
         .assert()
         .success()
-        .stdout(predicate::str::contains("in progress in mixed mode"))
+        .stdout(predicate::str::contains(
+            "in progress, 0/3 activities finished (mixed mode)",
+        ))
         .stdout(predicate::str::contains("--restart"));
     let pending = fs::read(dir.join("lessons.json")).unwrap();
     status().assert().success();
@@ -342,15 +353,14 @@ fn status_is_read_only_and_restart_changes_the_mode() {
         .assert()
         .success()
         .stdout(predicate::str::contains("Daily Spanish recall"));
-    status()
-        .assert()
-        .success()
-        .stdout(predicate::str::contains("in progress in recall mode"));
+    status().assert().success().stdout(predicate::str::contains(
+        "in progress, 0/1 activities finished (recall mode)",
+    ));
 
     dicho()
         .env("DICHO_DATA_DIR", &dir)
         .arg("lesson")
-        .write_stdin("Una respuesta.\n")
+        .write_stdin("Una respuesta.\nOtra respuesta.\n")
         .assert()
         .success()
         .stdout(predicate::str::contains("Lesson complete."));
@@ -382,6 +392,48 @@ fn practice_never_changes_daily_state_and_can_repeat() {
         .assert()
         .success()
         .stdout("Today's lesson: not started.\n");
+    fs::remove_dir_all(dir).ok();
+}
+
+#[test]
+fn interrupted_session_resumes_at_the_next_activity() {
+    let dir = temp_data_dir("lesson-resume");
+    let source = dir.join("collection.jsonl");
+    write_source(&source, "first-entry");
+    let lesson = || {
+        let mut command = dicho();
+        command
+            .env("DICHO_DATA_DIR", &dir)
+            .args(["lesson", "--source"])
+            .arg(&source);
+        command
+    };
+    lesson()
+        .write_stdin("\nq\n")
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("Activity 1/3: read"))
+        .stdout(predicate::str::contains("Activity 2/3"))
+        .stdout(predicate::str::contains(
+            "Lesson left incomplete. 1/3 activities finished. Run 'dicho lesson' to resume.",
+        ));
+    lesson()
+        .arg("--status")
+        .assert()
+        .success()
+        .stdout(predicate::str::contains(
+            "in progress, 1/3 activities finished (mixed mode)",
+        ))
+        .stdout(predicate::str::contains("1: read (done)"))
+        .stdout(predicate::str::contains("(next)"));
+    lesson()
+        .write_stdin("\n1\nanswer\nagain\n")
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("Activity 2/3"))
+        .stdout(predicate::str::contains(
+            "Lesson complete. 3/3 activities finished.",
+        ));
     fs::remove_dir_all(dir).ok();
 }
 

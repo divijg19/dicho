@@ -4,7 +4,7 @@ use anyhow::Result;
 
 use crate::content::{Entry, TranslationStatus};
 use crate::io::Terminal;
-use crate::lesson_state::{LessonMode, LessonStore};
+use crate::lesson_state::{Lesson, LessonMode, LessonStore, Outcome, session_plan};
 use crate::{daily, display, id, search, storage};
 
 use super::entries;
@@ -36,20 +36,15 @@ pub(super) fn run(
     let date = daily::today()?;
     if practice {
         let entry = daily::daily(entries, &date);
-        let plan = match requested_mode.or(default_mode) {
-            Some(LessonMode::Mixed) | None => {
-                crate::lesson_state::session_plan(&date, source, entry)?
-            }
-            Some(mode) => vec![mode],
-        };
-        if run_activities(&plan, entry, entries, &date, terminal)? == plan.len() {
+        let plan = plan_for(requested_mode.or(default_mode), &date, source, entry)?;
+        if run_practice(&plan, entry, entries, &date, terminal)? == plan.len() {
             terminal.line("Practice complete.")?;
         }
         return Ok(());
     }
 
     let store = LessonStore::new(&storage::Store::data_dir()?, date.clone(), source)?;
-    let (lesson, entry) = if restart {
+    let (mut lesson, entry) = if restart {
         store.restart(entries, requested_mode, default_mode)?
     } else {
         store.start(entries, requested_mode, default_mode)?
@@ -65,24 +60,56 @@ pub(super) fn run(
     }
 
     let plan = lesson.plan();
-    let finished = run_activities(&plan, entry, entries, &date, terminal)?;
-    if finished == plan.len() {
-        store.complete(&lesson)?;
-        terminal.line(&format!(
-            "Lesson complete. {finished}/{} activities finished.",
-            plan.len()
-        ))?;
-    } else {
-        terminal.line(&format!(
-            "Lesson left incomplete. {finished}/{} activities finished. It will restart from the beginning.",
-            plan.len()
-        ))?;
+    while lesson.position() < plan.len() {
+        let index = lesson.position();
+        show_activity(index, plan.len(), plan[index], terminal)?;
+        match play(plan[index], entry, entries, &date, terminal)? {
+            Some(outcome) => {
+                lesson = store.record(&lesson, outcome)?;
+                terminal.blank()?;
+            }
+            None => return incomplete(&lesson, &plan, terminal),
+        }
     }
+
+    let missed = lesson.missed();
+    if !lesson.replayed() && !missed.is_empty() {
+        terminal.heading("Repaso")?;
+        terminal.blank()?;
+        for (index, activity) in missed.iter().enumerate() {
+            terminal.line(&format!(
+                "Review {}/{}: {}",
+                index + 1,
+                missed.len(),
+                activity.name()
+            ))?;
+            terminal.blank()?;
+            if play(*activity, entry, entries, &date, terminal)?.is_none() {
+                return incomplete(&lesson, &plan, terminal);
+            }
+            terminal.blank()?;
+        }
+        lesson = store.mark_replayed(&lesson)?;
+    }
+
+    store.complete(&lesson)?;
+    terminal.line(&summary(&lesson, &plan))?;
     Ok(())
 }
 
-/// Run activities in order, stopping at the first unfinished one.
-fn run_activities(
+fn plan_for(
+    mode: Option<LessonMode>,
+    date: &str,
+    source: Option<&Path>,
+    entry: &Entry,
+) -> Result<Vec<LessonMode>> {
+    Ok(match mode {
+        Some(LessonMode::Mixed) | None => session_plan(date, source, entry)?,
+        Some(mode) => vec![mode],
+    })
+}
+
+fn run_practice(
     plan: &[LessonMode],
     entry: &Entry,
     entries: &[Entry],
@@ -90,19 +117,61 @@ fn run_activities(
     terminal: &mut Terminal,
 ) -> Result<usize> {
     for (index, activity) in plan.iter().enumerate() {
-        terminal.heading(&format!(
-            "Activity {}/{}: {}",
-            index + 1,
-            plan.len(),
-            activity.name()
-        ))?;
-        terminal.blank()?;
-        if !play(*activity, entry, entries, date, terminal)? {
+        show_activity(index, plan.len(), *activity, terminal)?;
+        if play(*activity, entry, entries, date, terminal)?.is_none() {
             return Ok(index);
         }
         terminal.blank()?;
     }
     Ok(plan.len())
+}
+
+fn show_activity(
+    index: usize,
+    total: usize,
+    activity: LessonMode,
+    terminal: &mut Terminal,
+) -> Result<()> {
+    terminal.heading(&format!(
+        "Activity {}/{}: {}",
+        index + 1,
+        total,
+        activity.name()
+    ))?;
+    terminal.blank()
+}
+
+fn incomplete(lesson: &Lesson, plan: &[LessonMode], terminal: &mut Terminal) -> Result<()> {
+    terminal.line(&format!(
+        "Lesson left incomplete. {}/{} activities finished. Run 'dicho lesson' to resume.",
+        lesson.position(),
+        plan.len()
+    ))
+}
+
+fn summary(lesson: &Lesson, plan: &[LessonMode]) -> String {
+    let correct = lesson
+        .outcomes()
+        .iter()
+        .filter(|outcome| **outcome == Outcome::Correct)
+        .count();
+    let missed = lesson.missed().len();
+    let mut text = format!(
+        "Lesson complete. {}/{} activities finished.",
+        plan.len(),
+        plan.len()
+    );
+    if missed > 0 {
+        let noun = if missed == 1 {
+            "missed activity was"
+        } else {
+            "missed activities were"
+        };
+        text.push_str(&format!(" {missed} {noun} replayed once."));
+    } else if correct > 0 {
+        text.push_str(&format!(" {correct} answered correctly."));
+    }
+    text
 }
 
 fn play(
@@ -111,11 +180,11 @@ fn play(
     entries: &[Entry],
     date: &str,
     terminal: &mut Terminal,
-) -> Result<bool> {
+) -> Result<Option<Outcome>> {
     match mode {
-        LessonMode::Read => read(entry, terminal),
+        LessonMode::Read => Ok(read(entry, terminal)?.then_some(Outcome::Done)),
         LessonMode::Recall => recall(entry, terminal),
-        LessonMode::Vocabulary => vocabulary(entry, terminal),
+        LessonMode::Vocabulary => Ok(vocabulary(entry, terminal)?.then_some(Outcome::Done)),
         LessonMode::Choice => choice(entry, entries, date, terminal),
         LessonMode::Mixed => unreachable!("mixed lessons run a plan of activities"),
     }
@@ -125,18 +194,55 @@ pub(super) fn status(source: Option<&Path>, terminal: &mut Terminal) -> Result<(
     let store = LessonStore::new(&storage::Store::data_dir()?, daily::today()?, source)?;
     match store.status()? {
         None => terminal.line("Today's lesson: not started."),
-        Some(lesson) if lesson.completed => terminal.line(&format!(
-            "Today's lesson: complete in {} mode.",
-            lesson.mode.name()
-        )),
-        Some(lesson) => terminal.line(&format!(
-            "Today's lesson: in progress in {} mode. Run 'dicho lesson' to resume or 'dicho lesson --restart' to start over.",
-            lesson.mode.name()
-        )),
+        Some(lesson) if lesson.completed => {
+            terminal.line(&format!(
+                "Today's lesson: complete in {} mode.",
+                lesson.mode.name()
+            ))?;
+            terminal.line(&activity_sequence(&lesson))
+        }
+        Some(lesson) => {
+            terminal.line(&format!(
+                "Today's lesson: in progress, {}/{} activities finished ({} mode). Run 'dicho lesson' to resume or 'dicho lesson --restart' to start over.",
+                lesson.position(),
+                lesson.plan().len(),
+                lesson.mode.name()
+            ))?;
+            terminal.line(&activity_sequence(&lesson))
+        }
     }
 }
 
-fn choice(entry: &Entry, entries: &[Entry], date: &str, terminal: &mut Terminal) -> Result<bool> {
+fn activity_sequence(lesson: &Lesson) -> String {
+    let position = lesson.position();
+    let items: Vec<String> = lesson
+        .plan()
+        .iter()
+        .enumerate()
+        .map(|(index, activity)| {
+            let state = if index < position {
+                lesson
+                    .outcomes()
+                    .get(index)
+                    .map(|outcome| outcome.name())
+                    .unwrap_or("done")
+            } else if index == position {
+                "next"
+            } else {
+                "pending"
+            };
+            format!("{}: {} ({state})", index + 1, activity.name())
+        })
+        .collect();
+    format!("  {}", items.join(", "))
+}
+
+fn choice(
+    entry: &Entry,
+    entries: &[Entry],
+    date: &str,
+    terminal: &mut Terminal,
+) -> Result<Option<Outcome>> {
     let mut options = vec![entry];
     let mut seen = HashSet::from([translation_key(&entry.en)]);
     options.extend(
@@ -152,7 +258,7 @@ fn choice(entry: &Entry, entries: &[Entry], date: &str, terminal: &mut Terminal)
             "No distinct translation choices in this collection. Starting a read activity.",
         )?;
         terminal.blank()?;
-        return read(entry, terminal);
+        return Ok(read(entry, terminal)?.then_some(Outcome::Done));
     }
     let correct = (id::fnv1a(&format!("{date}:{}", entry.id)) % options.len() as u64) as usize;
     options.swap(0, correct);
@@ -183,7 +289,8 @@ fn choice(entry: &Entry, entries: &[Entry], date: &str, terminal: &mut Terminal)
             terminal.line(&format!("Enter a number from 1 to {}.", options.len()))?;
             continue;
         }
-        if number == correct + 1 {
+        let matched = number == correct + 1;
+        if matched {
             terminal.line("Your choice matches the reference.")?;
         } else {
             terminal.line("Your choice differs from the reference.")?;
@@ -192,9 +299,13 @@ fn choice(entry: &Entry, entries: &[Entry], date: &str, terminal: &mut Terminal)
         if entry.translation_status == TranslationStatus::Draft {
             terminal.line("Translation status: draft, awaiting review")?;
         }
-        return Ok(true);
+        return Ok(Some(if matched {
+            Outcome::Correct
+        } else {
+            Outcome::Incorrect
+        }));
     }
-    Ok(false)
+    Ok(None)
 }
 
 fn translation_key(text: &str) -> String {
@@ -204,7 +315,7 @@ fn translation_key(text: &str) -> String {
         .join(" ")
 }
 
-fn recall(entry: &Entry, terminal: &mut Terminal) -> Result<bool> {
+fn recall(entry: &Entry, terminal: &mut Terminal) -> Result<Option<Outcome>> {
     terminal.heading("Daily Spanish recall")?;
     terminal.blank()?;
     terminal.line(&format!("  {}", entry.en))?;
@@ -214,7 +325,7 @@ fn recall(entry: &Entry, terminal: &mut Terminal) -> Result<bool> {
     terminal.blank()?;
 
     let Some(answer) = nonblank_answer(terminal, "Write the Spanish entry (q to quit):")? else {
-        return Ok(false);
+        return Ok(None);
     };
     let matches = search::same_words(&answer, &entry.es);
     let feedback = if matches {
@@ -224,7 +335,11 @@ fn recall(entry: &Entry, terminal: &mut Terminal) -> Result<bool> {
     };
     terminal.line(feedback)?;
     terminal.line(&format!("Reference: {}", entry.es))?;
-    Ok(true)
+    Ok(Some(if matches {
+        Outcome::Correct
+    } else {
+        Outcome::Incorrect
+    }))
 }
 
 fn vocabulary(entry: &Entry, terminal: &mut Terminal) -> Result<bool> {
@@ -299,7 +414,11 @@ mod tests {
             entry.en = translation.to_owned();
         }
         let (mut terminal, output) = Terminal::scripted(&[]);
-        assert!(!choice(&entries[0], &entries, "2026-12-03", &mut terminal).unwrap());
+        assert!(
+            choice(&entries[0], &entries, "2026-12-03", &mut terminal)
+                .unwrap()
+                .is_none()
+        );
         let output = output.text();
         assert!(output.contains("The reference."));
         assert!(output.contains("First alternative."));
@@ -314,7 +433,11 @@ mod tests {
             .find_map(|line| line.trim().strip_suffix(". The reference."))
             .expect("number of the reference option");
         let (mut terminal, output) = Terminal::scripted(&[number]);
-        assert!(choice(&entries[0], &entries, "2026-12-03", &mut terminal).unwrap());
+        assert!(
+            choice(&entries[0], &entries, "2026-12-03", &mut terminal)
+                .unwrap()
+                .is_some()
+        );
         assert!(output.text().contains("Your choice matches the reference."));
         assert!(output.text().contains("Reference: The reference."));
     }
@@ -339,7 +462,11 @@ mod tests {
         let mut entry = content::load().expect("embedded content").remove(0);
         entry.es = "¡Buenos días!".to_owned();
         let (mut terminal, output) = Terminal::scripted(&["  ", "buenos DIAS"]);
-        assert!(recall(&entry, &mut terminal).expect("recall lesson"));
+        assert!(
+            recall(&entry, &mut terminal)
+                .expect("recall lesson")
+                .is_some()
+        );
         let output = output.text();
         let (prompt, reference) = output.split_once("Reference: ").expect("reference reveal");
         assert_eq!(prompt.matches("Write the Spanish entry").count(), 2);

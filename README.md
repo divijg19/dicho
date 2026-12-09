@@ -4,7 +4,7 @@ A Spanish language companion for your terminal.
 
 `dicho` is a local-first, offline-capable command-line tool whose purpose is to make Spanish a recurring part of everyday computing. It combines curated expressions and literature, a personal vocabulary collection, learning history, linguistic analysis, and personalised content discovery.
 
-> Status: v0.5.9. Daily lessons support four modes, and `dicho --help` shows how to get started. Translations are drafts awaiting review.
+> Status: v0.5.10. Daily lessons support four modes, and `dicho --help` shows how to get started. Translations are drafts awaiting review.
 
 ## Principles
 
@@ -28,7 +28,7 @@ uv run --project python python -m dicho_data regenerate               # regenera
 uv run --project python python -m dicho_data stats                    # corpus statistics
 ```
 
-When stdin and stdout are terminals, `dicho` opens today's lesson. A new lesson mixes a read activity, a recognition game (choice or vocabulary), and a recall activity, showing progress such as `Activity 2/3`. Use `--mode` for one focused activity instead. In read mode it shows one Spanish entry, its English translation, and featured vocabulary. Press Enter to finish an activity or type `q` to leave the lesson. After completion, bare `dicho` shows rotating encounters that avoid the last ten seen items. Progress is tracked locally in `lessons.json` under the data directory, per UTC date and content source. `dicho lesson` runs the lesson explicitly and accepts piped input.
+When stdin and stdout are terminals, `dicho` opens today's lesson. A new lesson mixes a read activity, a recognition game (choice or vocabulary), and a recall activity, showing progress such as `Activity 2/3`. Use `--mode` for one focused activity instead. In read mode it shows one Spanish entry, its English translation, and featured vocabulary. Press Enter to finish an activity or type `q` to leave the lesson. An interrupted lesson resumes at the next activity, and activities missed in the main pass are replayed once under `Repaso`. After completion, bare `dicho` shows rotating encounters that avoid the last ten seen items. Progress is tracked locally in `lessons.json` under the data directory, per UTC date and content source. `dicho lesson` runs the lesson explicitly and accepts piped input.
 
 Start in recall mode with `dicho lesson --mode recall`. Read the English prompt, write the Spanish entry, and compare your answer with the reference. The comparison ignores case, accents, punctuation, and spacing; different wording can still be valid. Read is the default for a new lesson. Bare `dicho` in a terminal and `dicho lesson` both restart unfinished lessons in their saved mode. Choose a mode before starting; it cannot be changed while that lesson is in progress.
 
@@ -36,7 +36,7 @@ Start with `dicho lesson --mode vocabulary` to see the featured term in its Span
 
 Start with `dicho lesson --mode choice` to choose the English translation of the Spanish entry. Pick a number to see the reference and finish the lesson. Option order stays the same when restarting with unchanged content. If the collection has no distinct alternative, the lesson falls back to read mode.
 
-Check today's state with `dicho lesson --status`; it reports not started, in progress with the saved mode, or complete without changing anything. To abandon an unfinished lesson and choose a different mode, run `dicho lesson --restart --mode <mode>`.
+Check today's state with `dicho lesson --status`; it reports not started, in progress with the saved mode, or complete without changing anything, including which activities are done, next, or pending. To abandon an unfinished lesson and choose a different mode, run `dicho lesson --restart --mode <mode>`.
 
 Try a lesson without affecting today's progress with `dicho lesson --practice [--mode <mode>]`. Practice never completes, rotates, or records the daily lesson. Set `lesson_mode` in the config file to choose the default mode for new lessons; an explicit `--mode` wins, and an unfinished lesson keeps its saved mode.
 
