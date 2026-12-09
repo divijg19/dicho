@@ -215,10 +215,12 @@ fn interrupted_lesson_restarts_until_completed() {
     dicho()
         .env("DICHO_DATA_DIR", &dir)
         .arg("lesson")
-        .write_stdin("\n")
+        .write_stdin("\n1\nanswer\n")
         .assert()
         .success()
-        .stdout(predicate::str::contains("Lesson complete."));
+        .stdout(predicate::str::contains(
+            "Lesson complete. 3/3 activities finished.",
+        ));
     dicho()
         .env("DICHO_DATA_DIR", &dir)
         .arg("lesson")
@@ -251,7 +253,7 @@ fn lesson_state_is_separate_for_each_content_source() {
         .arg("lesson")
         .arg("--source")
         .arg(&first)
-        .write_stdin("\n")
+        .write_stdin("\n\n1\nanswer\n")
         .assert()
         .success()
         .stdout(predicate::str::contains("Custom phrase."))
@@ -279,7 +281,7 @@ fn a_removed_entry_is_replaced_without_inheriting_completion() {
         .arg("lesson")
         .arg("--source")
         .arg(&source)
-        .write_stdin("\n")
+        .write_stdin("\n\n1\nanswer\n")
         .assert()
         .success()
         .stdout(predicate::str::contains("Lesson complete."));
@@ -327,7 +329,7 @@ fn status_is_read_only_and_restart_changes_the_mode() {
     status()
         .assert()
         .success()
-        .stdout(predicate::str::contains("in progress in read mode"))
+        .stdout(predicate::str::contains("in progress in mixed mode"))
         .stdout(predicate::str::contains("--restart"));
     let pending = fs::read(dir.join("lessons.json")).unwrap();
     status().assert().success();
@@ -366,7 +368,7 @@ fn practice_never_changes_daily_state_and_can_repeat() {
         dicho()
             .env("DICHO_DATA_DIR", &dir)
             .args(["lesson", "--practice"])
-            .write_stdin("\n")
+            .write_stdin("\n1\nanswer\n")
             .assert()
             .success()
             .stdout(predicate::str::contains("Practice complete."));

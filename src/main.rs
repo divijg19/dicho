@@ -29,7 +29,7 @@ fn main() -> Result<()> {
     commands::run(
         cli.command,
         source.as_deref(),
-        config.lesson_mode.unwrap_or_default(),
+        config.lesson_mode,
         &mut terminal,
     )
 }

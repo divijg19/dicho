@@ -23,10 +23,20 @@ fn redirected_root_shows_a_daily_entry_without_starting_a_lesson() {
 
 #[test]
 fn daily_selection_is_stable_across_runs() {
-    let first = dicho().arg("daily").output().expect("command should run");
-    let second = dicho().arg("daily").output().expect("command should run");
+    let dir = temp_data_dir("stable-daily");
+    let first = dicho()
+        .env("DICHO_DATA_DIR", &dir)
+        .arg("daily")
+        .output()
+        .expect("command should run");
+    let second = dicho()
+        .env("DICHO_DATA_DIR", &dir)
+        .arg("daily")
+        .output()
+        .expect("command should run");
     assert!(first.status.success());
     assert_eq!(first.stdout, second.stdout);
+    fs::remove_dir_all(dir).ok();
 }
 
 #[test]

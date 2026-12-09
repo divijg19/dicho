@@ -17,7 +17,7 @@ pub(super) struct Options {
     pub restart: bool,
     pub practice: bool,
     /// Mode from configuration for new lessons.
-    pub default_mode: LessonMode,
+    pub default_mode: Option<LessonMode>,
 }
 
 pub(super) fn run(
@@ -35,9 +35,14 @@ pub(super) fn run(
     } = options;
     let date = daily::today()?;
     if practice {
-        let mode = requested_mode.unwrap_or(default_mode);
         let entry = daily::daily(entries, &date);
-        if play(mode, entry, entries, &date, terminal)? {
+        let plan = match requested_mode.or(default_mode) {
+            Some(LessonMode::Mixed) | None => {
+                crate::lesson_state::session_plan(&date, source, entry)?
+            }
+            Some(mode) => vec![mode],
+        };
+        if run_activities(&plan, entry, entries, &date, terminal)? == plan.len() {
             terminal.line("Practice complete.")?;
         }
         return Ok(());
@@ -59,14 +64,45 @@ pub(super) fn run(
         };
     }
 
-    let finished = play(lesson.mode, entry, entries, &date, terminal)?;
-    if finished {
+    let plan = lesson.plan();
+    let finished = run_activities(&plan, entry, entries, &date, terminal)?;
+    if finished == plan.len() {
         store.complete(&lesson)?;
-        terminal.line("Lesson complete.")?;
+        terminal.line(&format!(
+            "Lesson complete. {finished}/{} activities finished.",
+            plan.len()
+        ))?;
     } else {
-        terminal.line("Lesson left incomplete. It will restart from the beginning.")?;
+        terminal.line(&format!(
+            "Lesson left incomplete. {finished}/{} activities finished. It will restart from the beginning.",
+            plan.len()
+        ))?;
     }
     Ok(())
+}
+
+/// Run activities in order, stopping at the first unfinished one.
+fn run_activities(
+    plan: &[LessonMode],
+    entry: &Entry,
+    entries: &[Entry],
+    date: &str,
+    terminal: &mut Terminal,
+) -> Result<usize> {
+    for (index, activity) in plan.iter().enumerate() {
+        terminal.heading(&format!(
+            "Activity {}/{}: {}",
+            index + 1,
+            plan.len(),
+            activity.name()
+        ))?;
+        terminal.blank()?;
+        if !play(*activity, entry, entries, date, terminal)? {
+            return Ok(index);
+        }
+        terminal.blank()?;
+    }
+    Ok(plan.len())
 }
 
 fn play(
@@ -81,6 +117,7 @@ fn play(
         LessonMode::Recall => recall(entry, terminal),
         LessonMode::Vocabulary => vocabulary(entry, terminal),
         LessonMode::Choice => choice(entry, entries, date, terminal),
+        LessonMode::Mixed => unreachable!("mixed lessons run a plan of activities"),
     }
 }
 
