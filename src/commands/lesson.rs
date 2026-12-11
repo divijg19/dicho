@@ -5,7 +5,7 @@ use anyhow::{Result, bail};
 use crate::cli::Direction;
 use crate::content::{Entry, TranslationStatus};
 use crate::io::Terminal;
-use crate::lesson_state::{Lesson, LessonMode, LessonStore, Outcome, session_plan};
+use crate::lesson_state::{Lesson, LessonMode, LessonStore, LessonTheme, Outcome, session_plan};
 use crate::{daily, display, id, search, storage};
 
 use super::entries;
@@ -23,6 +23,8 @@ pub(super) struct Options {
     pub direction: Direction,
     /// Whether an entry or deck was requested explicitly.
     pub explicit_pool: bool,
+    /// Activity mix for a mixed session.
+    pub theme: LessonTheme,
 }
 
 pub(super) fn run(
@@ -40,11 +42,12 @@ pub(super) fn run(
         default_mode,
         direction,
         explicit_pool,
+        theme,
     } = options;
     let date = daily::today()?;
     if practice {
         let entry = daily::daily(pool, &date);
-        let plan = plan_for(requested_mode.or(default_mode), &date, source, entry)?;
+        let plan = plan_for(requested_mode.or(default_mode), &date, source, entry, theme)?;
         if run_practice(&plan, entry, entries, &date, direction, terminal)? == plan.len() {
             terminal.line("Practice complete.")?;
         }
@@ -64,9 +67,9 @@ pub(super) fn run(
         );
     }
     let (mut lesson, entry) = if restart {
-        store.restart(pool, requested_mode, default_mode)?
+        store.restart(pool, requested_mode, default_mode, theme)?
     } else {
-        store.start(entries, pool, requested_mode, default_mode)?
+        store.start(entries, pool, requested_mode, default_mode, theme)?
     };
     if lesson.completed {
         return if is_bare {
@@ -121,9 +124,10 @@ fn plan_for(
     date: &str,
     source: Option<&Path>,
     entry: &Entry,
+    theme: LessonTheme,
 ) -> Result<Vec<LessonMode>> {
     Ok(match mode {
-        Some(LessonMode::Mixed) | None => session_plan(date, source, entry)?,
+        Some(LessonMode::Mixed) | None => session_plan(date, source, entry, theme)?,
         Some(mode) => vec![mode],
     })
 }
@@ -221,20 +225,28 @@ pub(super) fn status(source: Option<&Path>, terminal: &mut Terminal) -> Result<(
         None => terminal.line("Today's lesson: not started."),
         Some(lesson) if lesson.completed => {
             terminal.line(&format!(
-                "Today's lesson: complete in {} mode.",
-                lesson.mode.name()
+                "Today's lesson: complete in {}.",
+                lesson_label(&lesson)
             ))?;
             terminal.line(&activity_sequence(&lesson))
         }
         Some(lesson) => {
             terminal.line(&format!(
-                "Today's lesson: in progress, {}/{} activities finished ({} mode). Run 'dicho lesson' to resume or 'dicho lesson --restart' to start over.",
+                "Today's lesson: in progress, {}/{} activities finished ({}). Run 'dicho lesson' to resume or 'dicho lesson --restart' to start over.",
                 lesson.position(),
                 lesson.plan().len(),
-                lesson.mode.name()
+                lesson_label(&lesson)
             ))?;
             terminal.line(&activity_sequence(&lesson))
         }
+    }
+}
+
+fn lesson_label(lesson: &Lesson) -> String {
+    if lesson.mode == LessonMode::Mixed {
+        format!("{} theme", lesson.theme().name())
+    } else {
+        format!("{} mode", lesson.mode.name())
     }
 }
 

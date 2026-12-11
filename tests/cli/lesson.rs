@@ -339,7 +339,7 @@ fn status_is_read_only_and_restart_changes_the_mode() {
         .assert()
         .success()
         .stdout(predicate::str::contains(
-            "in progress, 0/3 activities finished (mixed mode)",
+            "in progress, 0/3 activities finished (daily theme)",
         ))
         .stdout(predicate::str::contains("--restart"));
     let pending = fs::read(dir.join("lessons.json")).unwrap();
@@ -422,7 +422,7 @@ fn interrupted_session_resumes_at_the_next_activity() {
         .assert()
         .success()
         .stdout(predicate::str::contains(
-            "in progress, 1/3 activities finished (mixed mode)",
+            "in progress, 1/3 activities finished (daily theme)",
         ))
         .stdout(predicate::str::contains("1: read (done)"))
         .stdout(predicate::str::contains("(next)"));
@@ -771,6 +771,42 @@ fn lesson_decks_and_explicit_entries_choose_new_lessons() {
         .success();
     let state = fs::read_to_string(dir.join("lessons.json")).expect("lesson state");
     assert!(state.contains("refran-004"));
+    fs::remove_dir_all(dir).ok();
+}
+
+#[test]
+fn themes_choose_the_activity_mix_and_status_names_them() {
+    let dir = temp_data_dir("lesson-themes");
+    let command = || {
+        let mut command = dicho();
+        command.env("DICHO_DATA_DIR", &dir);
+        command
+    };
+
+    command()
+        .args(["lesson", "--theme", "words"])
+        .write_stdin("q\n")
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("Activity 1/3: vocabulary"));
+    command()
+        .args(["lesson", "--status"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("(words theme)"));
+    command()
+        .args([
+            "lesson",
+            "--restart",
+            "--theme",
+            "reading",
+            "--mode",
+            "recall",
+        ])
+        .write_stdin("q\n")
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("Activity 1/1: recall"));
     fs::remove_dir_all(dir).ok();
 }
 

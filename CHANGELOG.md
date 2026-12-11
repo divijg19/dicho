@@ -240,4 +240,9 @@
 - Add `--direction es-en|en-es|mixed` for recall and cloze prompts.
 - Run CI once per pull request instead of on both branch pushes and PRs, with least-privilege permissions, cancellation of superseded runs, locked dependencies, and a full generated-data check.
 
+## v0.5.16: Themed lesson profiles
+
+- Add `--theme daily|words|writing|reading`, each with its own activity mix.
+- Keep `--mode` as a focused override and show the theme in lesson status.
+
 Version milestones are tracked here until tagging begins at v0.3.x.
