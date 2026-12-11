@@ -234,4 +234,10 @@
 - Add `dicho lesson --mode guess` to reveal a hidden featured word letter by letter, with its meaning as the clue.
 - Accept single letters, accent-free guesses, or the whole word, with six wrong guesses allowed.
 
+## v0.5.15: Lesson decks, direction, and CI
+
+- Add `--entry <id>` and `--from saved|vocab` to draw a new lesson from chosen material, with guidance for empty decks.
+- Add `--direction es-en|en-es|mixed` for recall and cloze prompts.
+- Run CI once per pull request instead of on both branch pushes and PRs, with least-privilege permissions, cancellation of superseded runs, locked dependencies, and a full generated-data check.
+
 Version milestones are tracked here until tagging begins at v0.3.x.

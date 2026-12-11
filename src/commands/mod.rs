@@ -4,12 +4,13 @@ mod vocabulary;
 
 use std::path::Path;
 
-use anyhow::{Result, anyhow};
+use anyhow::{Result, anyhow, bail};
 
-use crate::cli::{Command, VocabCommand};
+use crate::cli::{Command, Deck, VocabCommand};
 use crate::content::{self, Entry};
 use crate::io::Terminal;
 use crate::lesson_state::LessonMode;
+use crate::{storage, vocab};
 
 pub fn run(
     command: Option<Command>,
@@ -23,37 +24,54 @@ pub fn run(
     };
 
     match command {
-        None if Terminal::is_interactive() => lesson::run(
-            source,
-            &load()?,
-            terminal,
-            lesson::Options {
-                is_bare: true,
-                mode: None,
-                restart: false,
-                practice: false,
-                default_mode,
-            },
-        ),
+        None if Terminal::is_interactive() => {
+            let collection = load()?;
+            lesson::run(
+                source,
+                &collection,
+                &collection,
+                terminal,
+                lesson::Options {
+                    is_bare: true,
+                    mode: None,
+                    restart: false,
+                    practice: false,
+                    default_mode,
+                    direction: crate::cli::Direction::EnEs,
+                    explicit_pool: false,
+                },
+            )
+        }
         None => entries::encounter(&load()?, source, terminal, false),
         Some(Command::Lesson { status: true, .. }) => lesson::status(source, terminal),
         Some(Command::Lesson {
             mode,
             restart,
             practice,
+            entry,
+            from,
+            direction,
             ..
-        }) => lesson::run(
-            source,
-            &load()?,
-            terminal,
-            lesson::Options {
-                is_bare: false,
-                mode,
-                restart,
-                practice,
-                default_mode,
-            },
-        ),
+        }) => {
+            let collection = load()?;
+            let pool = lesson_entries(&collection, entry.as_deref(), from)?;
+            let explicit_pool = entry.is_some() || from.is_some();
+            lesson::run(
+                source,
+                &collection,
+                &pool,
+                terminal,
+                lesson::Options {
+                    is_bare: false,
+                    mode,
+                    restart,
+                    practice,
+                    default_mode,
+                    direction,
+                    explicit_pool,
+                },
+            )
+        }
         Some(Command::Vocab { command }) => {
             let needs_collection = match &command {
                 VocabCommand::Add { entry_ids, .. } => !entry_ids.is_empty(),
@@ -77,6 +95,42 @@ pub fn run(
         Some(Command::Unsave { id }) => entries::unsave(&id, terminal),
         Some(command) => entries::run(command, &load()?, terminal),
     }
+}
+
+/// Restrict a new lesson to a chosen entry or personal deck.
+fn lesson_entries(
+    entries: &[Entry],
+    entry: Option<&str>,
+    from: Option<Deck>,
+) -> Result<Vec<Entry>> {
+    if let Some(id) = entry {
+        return Ok(vec![find_entry(entries, id)?.clone()]);
+    }
+    let Some(deck) = from else {
+        return Ok(entries.to_vec());
+    };
+    let ids: Vec<String> = match deck {
+        Deck::Saved => storage::Store::new(storage::Store::default_path()?).load()?,
+        Deck::Vocab => vocab::VocabStore::new(vocab::VocabStore::default_path()?)
+            .load()?
+            .into_iter()
+            .flat_map(|item| item.entry_ids)
+            .collect(),
+    };
+    let found: Vec<Entry> = entries
+        .iter()
+        .filter(|entry| ids.contains(&entry.id))
+        .cloned()
+        .collect();
+    if found.is_empty() {
+        bail!(match deck {
+            Deck::Saved => "No saved entries. Save one with 'dicho save <id>'.",
+            Deck::Vocab => {
+                "No vocabulary items are linked to curated entries. Link one with 'dicho vocab add <term> --meaning <text> --entry <id>'."
+            }
+        });
+    }
+    Ok(found)
 }
 
 fn find_entry<'a>(entries: &'a [Entry], id: &str) -> Result<&'a Entry> {

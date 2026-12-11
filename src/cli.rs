@@ -4,6 +4,25 @@ use clap::{Args, Parser, Subcommand};
 
 use crate::lesson_state::LessonMode;
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, clap::ValueEnum)]
+pub enum Direction {
+    /// Spanish prompt, English answer
+    EsEn,
+    /// English prompt, Spanish answer
+    #[default]
+    EnEs,
+    /// Alternate by UTC date and entry
+    Mixed,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+pub enum Deck {
+    /// Entries saved with `dicho save`
+    Saved,
+    /// Entries linked to personal vocabulary
+    Vocab,
+}
+
 #[derive(Debug, Parser)]
 #[command(
     name = "dicho",
@@ -158,6 +177,15 @@ pub enum Command {
         /// Try the lesson without affecting today's progress
         #[arg(long)]
         practice: bool,
+        /// Practise one entry
+        #[arg(long, value_name = "ID", conflicts_with = "from")]
+        entry: Option<String>,
+        /// Draw a new lesson from personal material
+        #[arg(long, value_enum, conflicts_with = "entry")]
+        from: Option<Deck>,
+        /// Prompt language for recall and cloze
+        #[arg(long, value_enum, default_value_t = Direction::EnEs)]
+        direction: Direction,
     },
     /// Show today's entry without a prompt
     #[command(visible_alias = "repeat")]

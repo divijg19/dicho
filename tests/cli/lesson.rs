@@ -676,6 +676,104 @@ fn guess_hides_the_word_and_completes_when_letters_are_found() {
     fs::remove_dir_all(dir).ok();
 }
 
+#[test]
+fn recall_direction_chooses_the_prompt_language() {
+    let dir = temp_data_dir("lesson-direction");
+    let source = dir.join("collection.jsonl");
+    write_source(&source, "direction-entry");
+    let lesson = || {
+        let mut command = dicho();
+        command
+            .env("DICHO_DATA_DIR", &dir)
+            .args(["lesson", "--source"])
+            .arg(&source);
+        command
+    };
+
+    lesson()
+        .args(["--mode", "recall", "--direction", "es-en"])
+        .write_stdin("q\n")
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("Write the English translation"))
+        .stdout(predicate::str::contains("Custom phrase."));
+    lesson()
+        .args(["--mode", "recall", "--direction", "es-en"])
+        .write_stdin("custom TRANSLATION\n")
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("Reference: Custom translation."))
+        .stdout(predicate::str::contains("Lesson complete."));
+    fs::remove_dir_all(dir).ok();
+}
+
+#[test]
+fn lesson_decks_and_explicit_entries_choose_new_lessons() {
+    let dir = temp_data_dir("lesson-decks");
+    let command = || {
+        let mut command = dicho();
+        command.env("DICHO_DATA_DIR", &dir);
+        command
+    };
+
+    command()
+        .args(["lesson", "--from", "saved"])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains(
+            "No saved entries. Save one with 'dicho save <id>'.",
+        ));
+    command().args(["save", "refran-001"]).assert().success();
+    command()
+        .args(["lesson", "--from", "saved"])
+        .write_stdin("q\n")
+        .assert()
+        .success();
+    let state = fs::read_to_string(dir.join("lessons.json")).expect("lesson state");
+    assert!(state.contains("refran-001"));
+
+    command()
+        .args(["lesson", "--restart", "--entry", "refran-002"])
+        .write_stdin("q\n")
+        .assert()
+        .success();
+    let state = fs::read_to_string(dir.join("lessons.json")).expect("lesson state");
+    assert!(state.contains("refran-002"));
+    command()
+        .args(["lesson", "--entry", "refran-003"])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains(
+            "already in progress with entry refran-002",
+        ));
+
+    command()
+        .args(["lesson", "--from", "vocab"])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("No vocabulary items are linked"));
+    command()
+        .args([
+            "vocab",
+            "add",
+            "hola",
+            "--meaning",
+            "hello",
+            "--entry",
+            "refran-004",
+        ])
+        .assert()
+        .success();
+    command()
+        .args(["lesson", "--restart", "--from", "vocab"])
+        .write_stdin("q\n")
+        .assert()
+        .success();
+    let state = fs::read_to_string(dir.join("lessons.json")).expect("lesson state");
+    assert!(state.contains("refran-004"));
+    fs::remove_dir_all(dir).ok();
+}
+
 fn lesson_prompt(output: &std::process::Output) -> String {
     String::from_utf8_lossy(&output.stdout)
         .split("(q to quit):")
