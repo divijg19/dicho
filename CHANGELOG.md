@@ -224,4 +224,9 @@
 - Add `dicho lesson --mode matching` with up to four distinct Spanish and English pairs and a deterministic shuffle.
 - Count mistakes and keep prompting until every pair is matched. Fall back to read when the collection is too small.
 
+## v0.5.13: Ordena sentence lessons
+
+- Add `dicho lesson --mode order` to rebuild a sentence from shuffled words by entering their numbers.
+- Reprompt on incomplete sequences, compare ignoring punctuation, and reveal the reference at the end.
+
 Version milestones are tracked here until tagging begins at v0.3.x.

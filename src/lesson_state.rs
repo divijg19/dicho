@@ -21,6 +21,7 @@ pub enum LessonMode {
     Choice,
     Cloze,
     Matching,
+    Order,
     /// A session that mixes several activities. Not a single activity.
     #[value(skip)]
     Mixed,
@@ -35,6 +36,7 @@ impl LessonMode {
             Self::Choice => "choice",
             Self::Cloze => "cloze",
             Self::Matching => "matching",
+            Self::Order => "order",
             Self::Mixed => "mixed",
         }
     }
