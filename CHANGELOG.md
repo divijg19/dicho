@@ -219,4 +219,9 @@
 - Add `dicho lesson --mode cloze` with the featured word hidden from its Spanish sentence and the translation as context.
 - Accept case, accent, and spacing variants, offer a progressive hint ladder, and fall back to read or recall when the entry lacks a usable term.
 
+## v0.5.12: Empareja matching lessons
+
+- Add `dicho lesson --mode matching` with up to four distinct Spanish and English pairs and a deterministic shuffle.
+- Count mistakes and keep prompting until every pair is matched. Fall back to read when the collection is too small.
+
 Version milestones are tracked here until tagging begins at v0.3.x.
