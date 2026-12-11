@@ -44,21 +44,71 @@ impl LessonMode {
     }
 }
 
-/// Build the activity plan for a mixed session.
-///
-/// The plan depends only on the date, source, and entry, so restarts are stable.
-pub fn session_plan(date: &str, source: Option<&Path>, entry: &Entry) -> Result<Vec<LessonMode>> {
-    let seed = format!("{date}:{}", source_key(source)?);
-    Ok(compose(&seed, entry))
+/// A named activity mix for a session.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, ValueEnum)]
+#[serde(rename_all = "snake_case")]
+pub enum LessonTheme {
+    /// Read, recognise, and produce the daily entry.
+    #[default]
+    Daily,
+    /// Featured vocabulary, matching, and a word game.
+    Words,
+    /// Cloze, recall, and sentence building.
+    Writing,
+    /// Read, multiple choice, and sentence building.
+    Reading,
 }
 
-fn compose(seed: &str, entry: &Entry) -> Vec<LessonMode> {
-    let recognition = if crate::id::fnv1a(&format!("{seed}:{}", entry.id)).is_multiple_of(2) {
-        LessonMode::Choice
-    } else {
-        LessonMode::Vocabulary
-    };
-    vec![LessonMode::Read, recognition, LessonMode::Recall]
+impl LessonTheme {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Daily => "daily",
+            Self::Words => "words",
+            Self::Writing => "writing",
+            Self::Reading => "reading",
+        }
+    }
+}
+
+/// Build the activity plan for a mixed session.
+///
+/// The plan depends only on the date, source, entry, and theme, so restarts
+/// are stable.
+pub fn session_plan(
+    date: &str,
+    source: Option<&Path>,
+    entry: &Entry,
+    theme: LessonTheme,
+) -> Result<Vec<LessonMode>> {
+    let seed = format!("{date}:{}", source_key(source)?);
+    Ok(compose(&seed, entry, theme))
+}
+
+fn compose(seed: &str, entry: &Entry, theme: LessonTheme) -> Vec<LessonMode> {
+    let seed = format!("{seed}:{}", entry.id);
+    match theme {
+        LessonTheme::Daily => {
+            let recognition = if crate::id::fnv1a(&format!("{seed}:recognition")).is_multiple_of(2)
+            {
+                LessonMode::Choice
+            } else {
+                LessonMode::Vocabulary
+            };
+            let production = if crate::id::fnv1a(&format!("{seed}:production")).is_multiple_of(2) {
+                LessonMode::Recall
+            } else {
+                LessonMode::Cloze
+            };
+            vec![LessonMode::Read, recognition, production]
+        }
+        LessonTheme::Words => vec![
+            LessonMode::Vocabulary,
+            LessonMode::Matching,
+            LessonMode::Guess,
+        ],
+        LessonTheme::Writing => vec![LessonMode::Cloze, LessonMode::Recall, LessonMode::Order],
+        LessonTheme::Reading => vec![LessonMode::Read, LessonMode::Choice, LessonMode::Order],
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -96,6 +146,9 @@ pub struct Lesson {
     /// Whether missed activities have been replayed.
     #[serde(default)]
     replayed: bool,
+    /// Theme used when this mixed session was composed.
+    #[serde(default)]
+    theme: LessonTheme,
 }
 
 impl Lesson {
@@ -121,6 +174,10 @@ impl Lesson {
 
     pub fn replayed(&self) -> bool {
         self.replayed
+    }
+
+    pub fn theme(&self) -> LessonTheme {
+        self.theme
     }
 
     /// Activities that were missed and can be replayed.
@@ -162,6 +219,7 @@ impl LessonStore {
         pool: &'a [Entry],
         requested_mode: Option<LessonMode>,
         default_mode: Option<LessonMode>,
+        theme: LessonTheme,
     ) -> Result<(Lesson, &'a Entry)> {
         let _lock = self.lock()?;
         let mut state: LessonState = load_versioned(&self.path, STATE_VERSION)?;
@@ -189,7 +247,7 @@ impl LessonStore {
         let mode = requested_mode
             .or(saved.map(|lesson| lesson.mode))
             .or(default_mode);
-        self.begin(&mut state, pool, mode)
+        self.begin(&mut state, pool, mode, theme)
     }
 
     /// Report today's lesson without creating or changing it.
@@ -208,13 +266,14 @@ impl LessonStore {
         pool: &'a [Entry],
         requested_mode: Option<LessonMode>,
         default_mode: Option<LessonMode>,
+        theme: LessonTheme,
     ) -> Result<(Lesson, &'a Entry)> {
         let _lock = self.lock()?;
         let mut state: LessonState = load_versioned(&self.path, STATE_VERSION)?;
         if let Some(lessons) = state.days.get_mut(&self.date) {
             lessons.remove(&self.source);
         }
-        self.begin(&mut state, pool, requested_mode.or(default_mode))
+        self.begin(&mut state, pool, requested_mode.or(default_mode), theme)
     }
 
     fn begin<'a>(
@@ -222,6 +281,7 @@ impl LessonStore {
         state: &mut LessonState,
         pool: &'a [Entry],
         mode: Option<LessonMode>,
+        theme: LessonTheme,
     ) -> Result<(Lesson, &'a Entry)> {
         if pool.is_empty() {
             bail!("the lesson has no entries to choose from");
@@ -230,7 +290,7 @@ impl LessonStore {
         let (mode, activities) = match mode {
             Some(LessonMode::Mixed) | None => (
                 LessonMode::Mixed,
-                compose(&format!("{}:{}", self.date, self.source), entry),
+                compose(&format!("{}:{}", self.date, self.source), entry, theme),
             ),
             Some(mode) => (mode, vec![mode]),
         };
@@ -242,6 +302,7 @@ impl LessonStore {
             position: 0,
             outcomes: Vec::new(),
             replayed: false,
+            theme,
         };
         state
             .days
@@ -337,6 +398,7 @@ mod tests {
                 &entries,
                 Some(LessonMode::Recall),
                 Some(LessonMode::Read),
+                LessonTheme::Daily,
             )
             .unwrap();
         assert!(!store.status().unwrap().unwrap().completed);
@@ -344,7 +406,12 @@ mod tests {
         assert!(store.status().unwrap().unwrap().completed);
 
         let (second, _) = store
-            .restart(&entries, Some(LessonMode::Choice), Some(LessonMode::Read))
+            .restart(
+                &entries,
+                Some(LessonMode::Choice),
+                Some(LessonMode::Read),
+                LessonTheme::Daily,
+            )
             .unwrap();
         assert_eq!(second.mode, LessonMode::Choice);
         assert!(!second.completed);
@@ -375,6 +442,7 @@ mod tests {
                 &entries,
                 Some(LessonMode::Recall),
                 Some(LessonMode::Read),
+                LessonTheme::Daily,
             )
             .unwrap();
         assert_eq!(entry.id, entries[0].id);
@@ -391,11 +459,23 @@ mod tests {
         let store = LessonStore::new(&dir, "2026-12-01".to_owned(), None).unwrap();
 
         let (lesson, _) = store
-            .start(&entries, &entries, None, Some(LessonMode::Choice))
+            .start(
+                &entries,
+                &entries,
+                None,
+                Some(LessonMode::Choice),
+                LessonTheme::Daily,
+            )
             .unwrap();
         assert_eq!(lesson.mode, LessonMode::Choice);
         let (saved, _) = store
-            .start(&entries, &entries, None, Some(LessonMode::Recall))
+            .start(
+                &entries,
+                &entries,
+                None,
+                Some(LessonMode::Recall),
+                LessonTheme::Daily,
+            )
             .unwrap();
         assert_eq!(saved.mode, LessonMode::Choice);
         let (explicit, _) = store
@@ -403,9 +483,49 @@ mod tests {
                 &entries,
                 Some(LessonMode::Vocabulary),
                 Some(LessonMode::Read),
+                LessonTheme::Daily,
             )
             .unwrap();
         assert_eq!(explicit.mode, LessonMode::Vocabulary);
+        fs::remove_dir_all(dir).ok();
+    }
+
+    #[test]
+    fn themes_compose_their_own_activity_mixes() {
+        let dir = std::env::temp_dir().join(format!("dicho-lesson-themes-{}", std::process::id()));
+        let entries = content::load().expect("embedded content");
+        let store = LessonStore::new(&dir, "2026-12-01".to_owned(), None).unwrap();
+        fn plan(store: &LessonStore, entries: &[Entry], theme: LessonTheme) -> Vec<LessonMode> {
+            store.restart(entries, None, None, theme).unwrap().0.plan()
+        }
+
+        assert_eq!(
+            plan(&store, &entries, LessonTheme::Words),
+            vec![
+                LessonMode::Vocabulary,
+                LessonMode::Matching,
+                LessonMode::Guess
+            ]
+        );
+        assert_eq!(
+            plan(&store, &entries, LessonTheme::Writing),
+            vec![LessonMode::Cloze, LessonMode::Recall, LessonMode::Order]
+        );
+        assert_eq!(
+            plan(&store, &entries, LessonTheme::Reading),
+            vec![LessonMode::Read, LessonMode::Choice, LessonMode::Order]
+        );
+        let daily = plan(&store, &entries, LessonTheme::Daily);
+        assert_eq!(daily.len(), 3);
+        assert_eq!(daily[0], LessonMode::Read);
+        assert_eq!(
+            store
+                .restart(&entries, Some(LessonMode::Recall), None, LessonTheme::Words)
+                .unwrap()
+                .0
+                .plan(),
+            vec![LessonMode::Recall]
+        );
         fs::remove_dir_all(dir).ok();
     }
 
@@ -415,9 +535,13 @@ mod tests {
         let entries = content::load().expect("embedded content");
         let store = LessonStore::new(&dir, "2026-12-01".to_owned(), None).unwrap();
 
-        let (first, entry) = store.start(&entries, &entries[3..4], None, None).unwrap();
+        let (first, entry) = store
+            .start(&entries, &entries[3..4], None, None, LessonTheme::Daily)
+            .unwrap();
         assert_eq!(entry.id, entries[3].id);
-        let (again, entry) = store.start(&entries, &entries[0..1], None, None).unwrap();
+        let (again, entry) = store
+            .start(&entries, &entries[0..1], None, None, LessonTheme::Daily)
+            .unwrap();
         assert_eq!(again.entry_id, first.entry_id);
         assert_eq!(entry.id, entries[3].id);
         fs::remove_dir_all(dir).ok();
@@ -429,23 +553,27 @@ mod tests {
         let entries = content::load().expect("embedded content");
         let store = LessonStore::new(&dir, "2026-12-01".to_owned(), None).unwrap();
 
-        let (lesson, entry) = store.start(&entries, &entries, None, None).unwrap();
+        let (lesson, entry) = store
+            .start(&entries, &entries, None, None, LessonTheme::Daily)
+            .unwrap();
         let plan = lesson.plan();
         assert_eq!(lesson.mode, LessonMode::Mixed);
         assert_eq!(plan.len(), 3);
         assert_eq!(plan[0], LessonMode::Read);
-        assert_eq!(plan[2], LessonMode::Recall);
+        assert!(matches!(plan[2], LessonMode::Recall | LessonMode::Cloze));
         assert!(matches!(
             plan[1],
             LessonMode::Choice | LessonMode::Vocabulary
         ));
 
-        let (again, _) = store.start(&entries, &entries, None, None).unwrap();
+        let (again, _) = store
+            .start(&entries, &entries, None, None, LessonTheme::Daily)
+            .unwrap();
         assert_eq!(again.entry_id, entry.id);
         assert_eq!(again.plan(), plan);
 
         let (focused, _) = store
-            .restart(&entries, Some(LessonMode::Recall), None)
+            .restart(&entries, Some(LessonMode::Recall), None, LessonTheme::Daily)
             .unwrap();
         assert_eq!(focused.plan(), vec![LessonMode::Recall]);
         fs::remove_dir_all(dir).ok();
@@ -459,21 +587,24 @@ mod tests {
         let first = LessonStore::new(&dir, "2026-12-01".to_owned(), None).unwrap();
         let next = LessonStore::new(&dir, "2026-12-02".to_owned(), None).unwrap();
 
-        let (started, _) = first.start(&entries, &entries, None, None).unwrap();
-        next.start(&entries, &entries, None, None).unwrap();
+        let (started, _) = first
+            .start(&entries, &entries, None, None, LessonTheme::Daily)
+            .unwrap();
+        next.start(&entries, &entries, None, None, LessonTheme::Daily)
+            .unwrap();
         first.complete(&started).unwrap();
         first.complete(&started).unwrap();
 
         assert!(
             first
-                .start(&entries, &entries, None, None)
+                .start(&entries, &entries, None, None, LessonTheme::Daily)
                 .unwrap()
                 .0
                 .completed
         );
         assert!(
             !next
-                .start(&entries, &entries, None, None)
+                .start(&entries, &entries, None, None, LessonTheme::Daily)
                 .unwrap()
                 .0
                 .completed

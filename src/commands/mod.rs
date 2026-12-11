@@ -39,6 +39,7 @@ pub fn run(
                     default_mode,
                     direction: crate::cli::Direction::EnEs,
                     explicit_pool: false,
+                    theme: crate::lesson_state::LessonTheme::Daily,
                 },
             )
         }
@@ -51,6 +52,7 @@ pub fn run(
             entry,
             from,
             direction,
+            theme,
             ..
         }) => {
             let collection = load()?;
@@ -69,6 +71,7 @@ pub fn run(
                     default_mode,
                     direction,
                     explicit_pool,
+                    theme,
                 },
             )
         }

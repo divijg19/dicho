@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use clap::{Args, Parser, Subcommand};
 
-use crate::lesson_state::LessonMode;
+use crate::lesson_state::{LessonMode, LessonTheme};
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, clap::ValueEnum)]
 pub enum Direction {
@@ -186,6 +186,9 @@ pub enum Command {
         /// Prompt language for recall and cloze
         #[arg(long, value_enum, default_value_t = Direction::EnEs)]
         direction: Direction,
+        /// Activity mix for a mixed session
+        #[arg(long, value_enum, default_value_t = LessonTheme::Daily)]
+        theme: LessonTheme,
     },
     /// Show today's entry without a prompt
     #[command(visible_alias = "repeat")]

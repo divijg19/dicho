@@ -4,7 +4,7 @@ A Spanish language companion for your terminal.
 
 `dicho` is a local-first, offline-capable command-line tool whose purpose is to make Spanish a recurring part of everyday computing. It combines curated expressions and literature, a personal vocabulary collection, learning history, linguistic analysis, and personalised content discovery.
 
-> Status: v0.5.15. Daily lessons support eight modes, a configurable direction, and personal decks, and `dicho --help` shows how to get started. Translations are drafts awaiting review.
+> Status: v0.5.16. Daily lessons support eight modes, a configurable direction, and personal decks, and `dicho --help` shows how to get started. Translations are drafts awaiting review.
 
 ## Principles
 
@@ -48,7 +48,7 @@ Check today's state with `dicho lesson --status`; it reports not started, in pro
 
 Try a lesson without affecting today's progress with `dicho lesson --practice [--mode <mode>]`. Practice never completes, rotates, or records the daily lesson. Set `lesson_mode` in the config file to choose the default mode for new lessons; an explicit `--mode` wins, and an unfinished lesson keeps its saved mode.
 
-Choose where a new lesson draws from with `--entry <id>` or `--from saved|vocab`. An unfinished lesson takes precedence; combine the deck with `--restart` to start over. Empty decks explain how to fill them. `--direction es-en|en-es|mixed` changes the prompt language for recall and cloze: `es-en` shows Spanish and asks for English, `en-es` shows English and asks for Spanish, and `mixed` alternates by UTC date and entry.
+Choose where a new lesson draws from with `--entry <id>` or `--from saved|vocab`. An unfinished lesson takes precedence; combine the deck with `--restart` to start over. Empty decks explain how to fill them. `--direction es-en|en-es|mixed` changes the prompt language for recall and cloze: `es-en` shows Spanish and asks for English, `en-es` shows English and asks for Spanish, and `mixed` alternates by UTC date and entry. `--theme daily|words|writing|reading` chooses the activity mix for a new session; `--mode` focuses a single activity instead.
 
 With redirected input or output, bare `dicho` runs without a prompt: the first encounter on a UTC date shows the deterministic daily entry, and later encounters rotate. The daily entry changes at 00:00 UTC. Provenance such as source, licence, and tags appears in `show` and structured views. The config file at `~/.config/dicho/config.json` can set `color` to `auto`, `always`, or `never`, and can set a default `source` path. `DICHO_CONFIG_DIR` and `XDG_CONFIG_HOME` override the config location. In `auto`, redirected output is plain. `NO_COLOR` and `TERM=dumb` always disable styling.
 
