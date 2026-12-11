@@ -229,4 +229,9 @@
 - Add `dicho lesson --mode order` to rebuild a sentence from shuffled words by entering their numbers.
 - Reprompt on incomplete sequences, compare ignoring punctuation, and reveal the reference at the end.
 
+## v0.5.14: Adivina word lessons
+
+- Add `dicho lesson --mode guess` to reveal a hidden featured word letter by letter, with its meaning as the clue.
+- Accept single letters, accent-free guesses, or the whole word, with six wrong guesses allowed.
+
 Version milestones are tracked here until tagging begins at v0.3.x.

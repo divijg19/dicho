@@ -633,6 +633,49 @@ fn order_reprompts_and_completes_with_the_correct_sequence() {
     fs::remove_dir_all(dir).ok();
 }
 
+#[test]
+fn guess_hides_the_word_and_completes_when_letters_are_found() {
+    let dir = temp_data_dir("lesson-guess");
+    let source = dir.join("collection.jsonl");
+    let entry = serde_json::json!({
+        "id": "guess-entry",
+        "es": "La casa es grande.",
+        "en": "The house is big.",
+        "category": "useful_sentence",
+        "source": "Test source",
+        "license": "Public domain",
+        "translation_status": "draft",
+        "vocabulary": [{"term": "casa", "meaning": "house"}]
+    });
+    fs::write(&source, format!("{entry}\n")).expect("source should be written");
+    let lesson = || {
+        let mut command = dicho();
+        command
+            .env("DICHO_DATA_DIR", &dir)
+            .args(["lesson", "--source"])
+            .arg(&source);
+        command
+    };
+
+    lesson()
+        .args(["--mode", "guess"])
+        .write_stdin("q\n")
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("Daily Spanish Adivina"))
+        .stdout(predicate::str::contains("Clue: house"))
+        .stdout(predicate::str::contains("____   mistakes 0/6"))
+        .stdout(predicate::str::contains("You guessed it").not());
+    lesson()
+        .args(["--mode", "guess"])
+        .write_stdin("c\na\ns\n")
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("You guessed it: casa"))
+        .stdout(predicate::str::contains("Lesson complete."));
+    fs::remove_dir_all(dir).ok();
+}
+
 fn lesson_prompt(output: &std::process::Output) -> String {
     String::from_utf8_lossy(&output.stdout)
         .split("(q to quit):")
