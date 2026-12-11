@@ -159,6 +159,7 @@ impl LessonStore {
     pub fn start<'a>(
         &self,
         entries: &'a [Entry],
+        pool: &'a [Entry],
         requested_mode: Option<LessonMode>,
         default_mode: Option<LessonMode>,
     ) -> Result<(Lesson, &'a Entry)> {
@@ -188,7 +189,7 @@ impl LessonStore {
         let mode = requested_mode
             .or(saved.map(|lesson| lesson.mode))
             .or(default_mode);
-        self.begin(&mut state, entries, mode)
+        self.begin(&mut state, pool, mode)
     }
 
     /// Report today's lesson without creating or changing it.
@@ -204,7 +205,7 @@ impl LessonStore {
     /// Discard today's lesson and start a new one.
     pub fn restart<'a>(
         &self,
-        entries: &'a [Entry],
+        pool: &'a [Entry],
         requested_mode: Option<LessonMode>,
         default_mode: Option<LessonMode>,
     ) -> Result<(Lesson, &'a Entry)> {
@@ -213,16 +214,19 @@ impl LessonStore {
         if let Some(lessons) = state.days.get_mut(&self.date) {
             lessons.remove(&self.source);
         }
-        self.begin(&mut state, entries, requested_mode.or(default_mode))
+        self.begin(&mut state, pool, requested_mode.or(default_mode))
     }
 
     fn begin<'a>(
         &self,
         state: &mut LessonState,
-        entries: &'a [Entry],
+        pool: &'a [Entry],
         mode: Option<LessonMode>,
     ) -> Result<(Lesson, &'a Entry)> {
-        let entry = crate::daily::daily(entries, &self.date);
+        if pool.is_empty() {
+            bail!("the lesson has no entries to choose from");
+        }
+        let entry = crate::daily::daily(pool, &self.date);
         let (mode, activities) = match mode {
             Some(LessonMode::Mixed) | None => (
                 LessonMode::Mixed,
@@ -328,7 +332,12 @@ mod tests {
         assert!(!dir.join("lessons.json").exists());
 
         let (first, _) = store
-            .start(&entries, Some(LessonMode::Recall), Some(LessonMode::Read))
+            .start(
+                &entries,
+                &entries,
+                Some(LessonMode::Recall),
+                Some(LessonMode::Read),
+            )
             .unwrap();
         assert!(!store.status().unwrap().unwrap().completed);
         store.complete(&first).unwrap();
@@ -361,7 +370,12 @@ mod tests {
         .unwrap();
         let store = LessonStore::new(&dir, "2026-12-01".to_owned(), None).unwrap();
         let (lesson, entry) = store
-            .start(&entries, Some(LessonMode::Recall), Some(LessonMode::Read))
+            .start(
+                &entries,
+                &entries,
+                Some(LessonMode::Recall),
+                Some(LessonMode::Read),
+            )
             .unwrap();
         assert_eq!(entry.id, entries[0].id);
         assert_eq!(lesson.mode, LessonMode::Read);
@@ -377,11 +391,11 @@ mod tests {
         let store = LessonStore::new(&dir, "2026-12-01".to_owned(), None).unwrap();
 
         let (lesson, _) = store
-            .start(&entries, None, Some(LessonMode::Choice))
+            .start(&entries, &entries, None, Some(LessonMode::Choice))
             .unwrap();
         assert_eq!(lesson.mode, LessonMode::Choice);
         let (saved, _) = store
-            .start(&entries, None, Some(LessonMode::Recall))
+            .start(&entries, &entries, None, Some(LessonMode::Recall))
             .unwrap();
         assert_eq!(saved.mode, LessonMode::Choice);
         let (explicit, _) = store
@@ -396,12 +410,26 @@ mod tests {
     }
 
     #[test]
+    fn a_restricted_pool_selects_new_lessons_but_saved_entries_resume() {
+        let dir = std::env::temp_dir().join(format!("dicho-lesson-pool-{}", std::process::id()));
+        let entries = content::load().expect("embedded content");
+        let store = LessonStore::new(&dir, "2026-12-01".to_owned(), None).unwrap();
+
+        let (first, entry) = store.start(&entries, &entries[3..4], None, None).unwrap();
+        assert_eq!(entry.id, entries[3].id);
+        let (again, entry) = store.start(&entries, &entries[0..1], None, None).unwrap();
+        assert_eq!(again.entry_id, first.entry_id);
+        assert_eq!(entry.id, entries[3].id);
+        fs::remove_dir_all(dir).ok();
+    }
+
+    #[test]
     fn mixed_sessions_have_a_stable_plan_and_focused_modes_stay_single() {
         let dir = std::env::temp_dir().join(format!("dicho-lesson-mixed-{}", std::process::id()));
         let entries = content::load().expect("embedded content");
         let store = LessonStore::new(&dir, "2026-12-01".to_owned(), None).unwrap();
 
-        let (lesson, entry) = store.start(&entries, None, None).unwrap();
+        let (lesson, entry) = store.start(&entries, &entries, None, None).unwrap();
         let plan = lesson.plan();
         assert_eq!(lesson.mode, LessonMode::Mixed);
         assert_eq!(plan.len(), 3);
@@ -412,7 +440,7 @@ mod tests {
             LessonMode::Choice | LessonMode::Vocabulary
         ));
 
-        let (again, _) = store.start(&entries, None, None).unwrap();
+        let (again, _) = store.start(&entries, &entries, None, None).unwrap();
         assert_eq!(again.entry_id, entry.id);
         assert_eq!(again.plan(), plan);
 
@@ -431,13 +459,25 @@ mod tests {
         let first = LessonStore::new(&dir, "2026-12-01".to_owned(), None).unwrap();
         let next = LessonStore::new(&dir, "2026-12-02".to_owned(), None).unwrap();
 
-        let (started, _) = first.start(&entries, None, None).unwrap();
-        next.start(&entries, None, None).unwrap();
+        let (started, _) = first.start(&entries, &entries, None, None).unwrap();
+        next.start(&entries, &entries, None, None).unwrap();
         first.complete(&started).unwrap();
         first.complete(&started).unwrap();
 
-        assert!(first.start(&entries, None, None).unwrap().0.completed);
-        assert!(!next.start(&entries, None, None).unwrap().0.completed);
+        assert!(
+            first
+                .start(&entries, &entries, None, None)
+                .unwrap()
+                .0
+                .completed
+        );
+        assert!(
+            !next
+                .start(&entries, &entries, None, None)
+                .unwrap()
+                .0
+                .completed
+        );
         fs::remove_dir_all(dir).ok();
     }
 }

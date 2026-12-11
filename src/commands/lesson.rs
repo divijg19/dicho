@@ -1,7 +1,8 @@
 use std::{collections::HashSet, path::Path};
 
-use anyhow::Result;
+use anyhow::{Result, bail};
 
+use crate::cli::Direction;
 use crate::content::{Entry, TranslationStatus};
 use crate::io::Terminal;
 use crate::lesson_state::{Lesson, LessonMode, LessonStore, Outcome, session_plan};
@@ -18,11 +19,16 @@ pub(super) struct Options {
     pub practice: bool,
     /// Mode from configuration for new lessons.
     pub default_mode: Option<LessonMode>,
+    /// Prompt language for recall and cloze.
+    pub direction: Direction,
+    /// Whether an entry or deck was requested explicitly.
+    pub explicit_pool: bool,
 }
 
 pub(super) fn run(
     source: Option<&Path>,
     entries: &[Entry],
+    pool: &[Entry],
     terminal: &mut Terminal,
     options: Options,
 ) -> Result<()> {
@@ -32,22 +38,35 @@ pub(super) fn run(
         restart,
         practice,
         default_mode,
+        direction,
+        explicit_pool,
     } = options;
     let date = daily::today()?;
     if practice {
-        let entry = daily::daily(entries, &date);
+        let entry = daily::daily(pool, &date);
         let plan = plan_for(requested_mode.or(default_mode), &date, source, entry)?;
-        if run_practice(&plan, entry, entries, &date, terminal)? == plan.len() {
+        if run_practice(&plan, entry, entries, &date, direction, terminal)? == plan.len() {
             terminal.line("Practice complete.")?;
         }
         return Ok(());
     }
 
     let store = LessonStore::new(&storage::Store::data_dir()?, date.clone(), source)?;
+    if explicit_pool
+        && !restart
+        && let Some(saved) = store.status()?
+        && !saved.completed
+        && !pool.iter().any(|entry| entry.id == saved.entry_id)
+    {
+        bail!(
+            "Today's lesson is already in progress with entry {}. Run 'dicho lesson --restart' to start over.",
+            saved.entry_id
+        );
+    }
     let (mut lesson, entry) = if restart {
-        store.restart(entries, requested_mode, default_mode)?
+        store.restart(pool, requested_mode, default_mode)?
     } else {
-        store.start(entries, requested_mode, default_mode)?
+        store.start(entries, pool, requested_mode, default_mode)?
     };
     if lesson.completed {
         return if is_bare {
@@ -63,7 +82,7 @@ pub(super) fn run(
     while lesson.position() < plan.len() {
         let index = lesson.position();
         show_activity(index, plan.len(), plan[index], terminal)?;
-        match play(plan[index], entry, entries, &date, terminal)? {
+        match play(plan[index], entry, entries, &date, direction, terminal)? {
             Some(outcome) => {
                 lesson = store.record(&lesson, outcome)?;
                 terminal.blank()?;
@@ -84,7 +103,7 @@ pub(super) fn run(
                 activity.name()
             ))?;
             terminal.blank()?;
-            if play(*activity, entry, entries, &date, terminal)?.is_none() {
+            if play(*activity, entry, entries, &date, direction, terminal)?.is_none() {
                 return incomplete(&lesson, &plan, terminal);
             }
             terminal.blank()?;
@@ -114,11 +133,12 @@ fn run_practice(
     entry: &Entry,
     entries: &[Entry],
     date: &str,
+    direction: Direction,
     terminal: &mut Terminal,
 ) -> Result<usize> {
     for (index, activity) in plan.iter().enumerate() {
         show_activity(index, plan.len(), *activity, terminal)?;
-        if play(*activity, entry, entries, date, terminal)?.is_none() {
+        if play(*activity, entry, entries, date, direction, terminal)?.is_none() {
             return Ok(index);
         }
         terminal.blank()?;
@@ -179,14 +199,15 @@ fn play(
     entry: &Entry,
     entries: &[Entry],
     date: &str,
+    direction: Direction,
     terminal: &mut Terminal,
 ) -> Result<Option<Outcome>> {
     match mode {
         LessonMode::Read => Ok(read(entry, terminal)?.then_some(Outcome::Done)),
-        LessonMode::Recall => recall(entry, terminal),
+        LessonMode::Recall => recall(entry, date, direction, terminal),
         LessonMode::Vocabulary => Ok(vocabulary(entry, terminal)?.then_some(Outcome::Done)),
         LessonMode::Choice => choice(entry, entries, date, terminal),
-        LessonMode::Cloze => cloze(entry, terminal),
+        LessonMode::Cloze => cloze(entry, date, direction, terminal),
         LessonMode::Matching => matching(entry, entries, date, terminal),
         LessonMode::Order => order(entry, date, terminal),
         LessonMode::Guess => guess(entry, terminal),
@@ -319,7 +340,26 @@ fn translation_key(text: &str) -> String {
         .join(" ")
 }
 
-fn cloze(entry: &Entry, terminal: &mut Terminal) -> Result<Option<Outcome>> {
+/// Resolve a mixed direction deterministically for a date and entry.
+fn resolve_direction(direction: Direction, date: &str, entry: &Entry) -> Direction {
+    match direction {
+        Direction::Mixed => {
+            if id::fnv1a(&format!("{date}:{}", entry.id)).is_multiple_of(2) {
+                Direction::EnEs
+            } else {
+                Direction::EsEn
+            }
+        }
+        concrete => concrete,
+    }
+}
+
+fn cloze(
+    entry: &Entry,
+    date: &str,
+    direction: Direction,
+    terminal: &mut Terminal,
+) -> Result<Option<Outcome>> {
     let Some(featured) = entry
         .vocabulary
         .first()
@@ -333,36 +373,50 @@ fn cloze(entry: &Entry, terminal: &mut Terminal) -> Result<Option<Outcome>> {
         terminal
             .line("The featured term does not appear in this entry. Starting a recall activity.")?;
         terminal.blank()?;
-        return recall(entry, terminal);
+        return recall(entry, date, direction, terminal);
+    };
+    let direction = resolve_direction(direction, date, entry);
+    let (prompt, secret) = match direction {
+        Direction::EsEn => (
+            "What does the missing word mean in English? (q to quit, ? for a hint):",
+            featured.meaning.as_str(),
+        ),
+        Direction::EnEs => (
+            "Fill the missing word (q to quit, ? for a hint):",
+            featured.term.as_str(),
+        ),
+        Direction::Mixed => unreachable!("direction is resolved"),
     };
 
     terminal.heading("Daily Spanish Completa")?;
     terminal.blank()?;
     terminal.line(&format!("  {blanked}"))?;
-    terminal.line(&format!("  {}", entry.en))?;
+    if direction == Direction::EnEs {
+        terminal.line(&format!("  {}", entry.en))?;
+    }
     if entry.translation_status == TranslationStatus::Draft {
         terminal.line("  Translation status: draft, awaiting review")?;
     }
     terminal.blank()?;
 
     let mut hints = 0;
-    while let Some(answer) = terminal.prompt("Fill the missing word (q to quit, ? for a hint):")? {
+    while let Some(answer) = terminal.prompt(prompt)? {
         terminal.blank()?;
         if answer == "?" {
             hints += 1;
-            terminal.line(&format!("Hint: {}", hint(&featured.term, hints)))?;
+            terminal.line(&format!("Hint: {}", hint(secret, hints)))?;
             continue;
         }
         if answer.is_empty() {
             continue;
         }
-        let matched = search::same_words(&answer, &featured.term);
+        let matched = search::same_words(&answer, secret);
         if matched {
             terminal.line("Your answer matches the reference.")?;
         } else {
             terminal.line("Your answer differs from the reference.")?;
         }
-        terminal.line(&format!("Reference: {}", featured.term))?;
+        terminal.line(&format!("Reference: {secret}"))?;
         return Ok(Some(if matched {
             Outcome::Correct
         } else {
@@ -722,26 +776,46 @@ fn complete(letters: &[char], revealed: &[bool]) -> bool {
         .all(|(letter, revealed)| !letter.is_alphabetic() || *revealed)
 }
 
-fn recall(entry: &Entry, terminal: &mut Terminal) -> Result<Option<Outcome>> {
+fn recall(
+    entry: &Entry,
+    date: &str,
+    direction: Direction,
+    terminal: &mut Terminal,
+) -> Result<Option<Outcome>> {
+    let direction = resolve_direction(direction, date, entry);
+    let (shown, prompt, reference) = match direction {
+        Direction::EsEn => (
+            entry.es.as_str(),
+            "Write the English translation (q to quit):",
+            entry.en.as_str(),
+        ),
+        Direction::EnEs => (
+            entry.en.as_str(),
+            "Write the Spanish entry (q to quit):",
+            entry.es.as_str(),
+        ),
+        Direction::Mixed => unreachable!("direction is resolved"),
+    };
+
     terminal.heading("Daily Spanish recall")?;
     terminal.blank()?;
-    terminal.line(&format!("  {}", entry.en))?;
+    terminal.line(&format!("  {shown}"))?;
     if entry.translation_status == TranslationStatus::Draft {
         terminal.line("  Translation status: draft, awaiting review")?;
     }
     terminal.blank()?;
 
-    let Some(answer) = nonblank_answer(terminal, "Write the Spanish entry (q to quit):")? else {
+    let Some(answer) = nonblank_answer(terminal, prompt)? else {
         return Ok(None);
     };
-    let matches = search::same_words(&answer, &entry.es);
+    let matches = search::same_words(&answer, reference);
     let feedback = if matches {
         "Your answer matches the reference."
     } else {
         "Your answer differs from the reference. Other wording may also be valid."
     };
     terminal.line(feedback)?;
-    terminal.line(&format!("Reference: {}", entry.es))?;
+    terminal.line(&format!("Reference: {reference}"))?;
     Ok(Some(if matches {
         Outcome::Correct
     } else {
@@ -860,7 +934,7 @@ mod tests {
         }];
         let (mut terminal, output) = Terminal::scripted(&["?", "dia"]);
         assert_eq!(
-            cloze(&entry, &mut terminal).expect("cloze lesson"),
+            cloze(&entry, "2026-12-11", Direction::EnEs, &mut terminal).expect("cloze lesson"),
             Some(Outcome::Correct)
         );
         let output = output.text();
@@ -933,6 +1007,62 @@ mod tests {
         let output = output.text();
         assert!(output.contains("Not a match. Try again."));
         assert!(output.contains("All pairs matched. 1 mistake."));
+    }
+
+    #[test]
+    fn mixed_direction_is_stable_and_concrete_directions_pass_through() {
+        let entries = content::load().expect("embedded content");
+        let entry = &entries[0];
+        assert_eq!(
+            resolve_direction(Direction::EsEn, "2026-12-11", entry),
+            Direction::EsEn
+        );
+        assert_eq!(
+            resolve_direction(Direction::EnEs, "2026-12-11", entry),
+            Direction::EnEs
+        );
+        let mixed = resolve_direction(Direction::Mixed, "2026-12-11", entry);
+        assert_ne!(mixed, Direction::Mixed);
+        assert_eq!(
+            mixed,
+            resolve_direction(Direction::Mixed, "2026-12-11", entry)
+        );
+    }
+
+    #[test]
+    fn recall_in_spanish_to_english_direction_reveals_the_english_reference() {
+        let mut entry = content::load().expect("embedded content").remove(0);
+        entry.es = "Hola mundo.".to_owned();
+        entry.en = "Hello world.".to_owned();
+        let (mut terminal, output) = Terminal::scripted(&["hello WORLD"]);
+        assert_eq!(
+            recall(&entry, "2026-12-11", Direction::EsEn, &mut terminal).unwrap(),
+            Some(Outcome::Correct)
+        );
+        let output = output.text();
+        assert!(output.contains("Write the English translation"));
+        assert!(output.contains("Reference: Hello world."));
+        assert!(!output.contains("Write the Spanish entry"));
+    }
+
+    #[test]
+    fn cloze_in_spanish_to_english_direction_hides_the_translation() {
+        let mut entry = content::load().expect("embedded content").remove(0);
+        entry.es = "El día es largo.".to_owned();
+        entry.en = "The day is long.".to_owned();
+        entry.vocabulary = vec![crate::content::Vocabulary {
+            term: "día".to_owned(),
+            meaning: "day".to_owned(),
+        }];
+        let (mut terminal, output) = Terminal::scripted(&["DAY"]);
+        assert_eq!(
+            cloze(&entry, "2026-12-11", Direction::EsEn, &mut terminal).unwrap(),
+            Some(Outcome::Correct)
+        );
+        let output = output.text();
+        assert!(output.contains("What does the missing word mean in English?"));
+        assert!(output.contains("Reference: day"));
+        assert!(!output.contains("The day is long."));
     }
 
     #[test]
@@ -1040,7 +1170,7 @@ mod tests {
         entry.es = "¡Buenos días!".to_owned();
         let (mut terminal, output) = Terminal::scripted(&["  ", "buenos DIAS"]);
         assert!(
-            recall(&entry, &mut terminal)
+            recall(&entry, "2026-12-11", Direction::EnEs, &mut terminal)
                 .expect("recall lesson")
                 .is_some()
         );
