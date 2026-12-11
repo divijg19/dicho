@@ -224,7 +224,7 @@ fn interrupted_lesson_restarts_until_completed() {
     dicho()
         .env("DICHO_DATA_DIR", &dir)
         .arg("lesson")
-        .write_stdin("\n1\nanswer\nagain\n")
+        .write_stdin("\n1\nanswer\n1\nanswer\n")
         .assert()
         .success()
         .stdout(predicate::str::contains(
@@ -482,6 +482,82 @@ fn cloze_hides_the_term_and_accepts_a_folded_answer() {
             .unwrap()
             .contains("dia")
     );
+    fs::remove_dir_all(dir).ok();
+}
+
+#[test]
+fn matching_pairs_english_and_spanish_and_completes() {
+    let dir = temp_data_dir("lesson-matching");
+    let source = dir.join("collection.jsonl");
+    let collection: Vec<String> = (1..=4)
+        .map(|number| {
+            serde_json::json!({
+                "id": format!("entry-{number}"),
+                "es": format!("Phrase {number}."),
+                "en": format!("Translation {number}."),
+                "category": "useful_sentence",
+                "source": "Test source",
+                "license": "Public domain",
+                "translation_status": "draft",
+                "vocabulary": [{"term": "phrase", "meaning": "phrase"}]
+            })
+            .to_string()
+        })
+        .collect();
+    fs::write(&source, format!("{}\n", collection.join("\n"))).expect("source should be written");
+    let lesson = || {
+        let mut command = dicho();
+        command
+            .env("DICHO_DATA_DIR", &dir)
+            .args(["lesson", "--source"])
+            .arg(&source);
+        command
+    };
+
+    let first = lesson()
+        .args(["--mode", "matching"])
+        .write_stdin("q\n")
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("Daily Spanish Empareja"))
+        .stdout(predicate::str::contains("Lesson complete.").not());
+    let text = String::from_utf8_lossy(&first.get_output().stdout);
+    let (mut spanish, mut english) = (Vec::new(), Vec::new());
+    for line in text.lines().map(str::trim) {
+        if let Some((number, value)) = line.split_once(". ")
+            && number.chars().all(|character| character.is_ascii_digit())
+        {
+            if value.starts_with("Translation ") {
+                english.push(value.to_owned());
+            } else if value.starts_with("Phrase ") {
+                spanish.push(value.to_owned());
+            }
+        }
+    }
+    assert_eq!((spanish.len(), english.len()), (4, 4));
+    let answers: Vec<String> = spanish
+        .iter()
+        .map(|spanish| {
+            let number = spanish
+                .strip_prefix("Phrase ")
+                .expect("phrase")
+                .trim_end_matches('.');
+            let translation = format!("Translation {number}.");
+            (english
+                .iter()
+                .position(|english| *english == translation)
+                .expect("translation")
+                + 1)
+            .to_string()
+        })
+        .collect();
+
+    lesson()
+        .write_stdin(format!("{}\n", answers.join("\n")))
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("All pairs matched. 0 mistakes."))
+        .stdout(predicate::str::contains("Lesson complete."));
     fs::remove_dir_all(dir).ok();
 }
 
