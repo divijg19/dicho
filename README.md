@@ -4,7 +4,7 @@ A Spanish language companion for your terminal.
 
 `dicho` is a local-first, offline-capable command-line tool whose purpose is to make Spanish a recurring part of everyday computing. It combines curated expressions and literature, a personal vocabulary collection, learning history, linguistic analysis, and personalised content discovery.
 
-> Status: v0.5.12. Daily lessons support six modes, and `dicho --help` shows how to get started. Translations are drafts awaiting review.
+> Status: v0.5.13. Daily lessons support seven modes, and `dicho --help` shows how to get started. Translations are drafts awaiting review.
 
 ## Principles
 
@@ -36,6 +36,8 @@ Start with `dicho lesson --mode vocabulary` to see the featured term in its Span
 
 Start with `dicho lesson --mode choice` to choose the English translation of the Spanish entry. Pick a number to see the reference and finish the lesson. Option order stays the same when restarting with unchanged content. If the collection has no distinct alternative, the lesson falls back to read mode.
 
+Start with `dicho lesson --mode order` to rebuild a Spanish sentence from its shuffled words. Enter the displayed word numbers in the order you choose; incomplete sequences reprompt, and the reference is revealed at the end.
+
 Start with `dicho lesson --mode matching` to match Spanish entries with shuffled English translations. Each round uses up to four distinct pairs, starting with today's entry, and tracks mistakes.
 
 Start with `dicho lesson --mode cloze` to see a Spanish sentence with the featured word hidden and its English translation as context. Type the missing word; answers ignore case, accents, and spacing. Use `?` for progressive hints.
@@ -55,7 +57,7 @@ Use `dicho --help` for examples and `dicho <command> --help` for command options
 | Command | Description |
 | --- | --- |
 | `dicho` | Start today's lesson in a terminal, then show rotating encounters after completion |
-| `dicho lesson [--mode read\|recall\|vocabulary\|choice\|cloze\|matching]` | Start a lesson in the chosen mode or restart it in the saved mode |
+| `dicho lesson [--mode read\|recall\|vocabulary\|choice\|cloze\|matching\|order]` | Start a lesson in the chosen mode or restart it in the saved mode |
 | `dicho lesson --status` | Show today's lesson state without changing it |
 | `dicho lesson --restart [--mode <mode>]` | Discard today's lesson and start again |
 | `dicho lesson --practice [--mode <mode>]` | Try a lesson without affecting today's progress |

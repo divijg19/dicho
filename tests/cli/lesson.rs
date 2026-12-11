@@ -561,6 +561,78 @@ fn matching_pairs_english_and_spanish_and_completes() {
     fs::remove_dir_all(dir).ok();
 }
 
+#[test]
+fn order_reprompts_and_completes_with_the_correct_sequence() {
+    let dir = temp_data_dir("lesson-order");
+    let source = dir.join("collection.jsonl");
+    let entry = serde_json::json!({
+        "id": "order-entry",
+        "es": "Uno dos tres.",
+        "en": "One two three.",
+        "category": "useful_sentence",
+        "source": "Test source",
+        "license": "Public domain",
+        "translation_status": "draft",
+        "vocabulary": [{"term": "uno", "meaning": "one"}]
+    });
+    fs::write(&source, format!("{entry}\n")).expect("source should be written");
+    let lesson = || {
+        let mut command = dicho();
+        command
+            .env("DICHO_DATA_DIR", &dir)
+            .args(["lesson", "--source"])
+            .arg(&source);
+        command
+    };
+
+    let first = lesson()
+        .args(["--mode", "order"])
+        .write_stdin("q\n")
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("Daily Spanish Ordena"))
+        .stdout(predicate::str::contains("Reference:").not());
+    let text = String::from_utf8_lossy(&first.get_output().stdout);
+    let words = ["Uno", "dos", "tres"];
+    let displayed: Vec<&str> = text
+        .lines()
+        .map(str::trim)
+        .filter_map(|line| {
+            let (number, word) = line.split_once(". ")?;
+            number
+                .chars()
+                .all(|character| character.is_ascii_digit())
+                .then_some(word)
+        })
+        .collect();
+    assert_eq!(displayed.len(), words.len());
+    let answer: Vec<String> = words
+        .iter()
+        .map(|word| {
+            (displayed
+                .iter()
+                .position(|shown| shown == word)
+                .expect("word")
+                + 1)
+            .to_string()
+        })
+        .collect();
+
+    lesson()
+        .args(["--mode", "order"])
+        .write_stdin(format!("1\n{}\n", answer.join(" ")))
+        .assert()
+        .success()
+        .stdout(predicate::str::contains(
+            "Enter each number from 1 to 3 exactly once.",
+        ))
+        .stdout(predicate::str::contains(
+            "Your order matches the reference.",
+        ))
+        .stdout(predicate::str::contains("Lesson complete."));
+    fs::remove_dir_all(dir).ok();
+}
+
 fn lesson_prompt(output: &std::process::Output) -> String {
     String::from_utf8_lossy(&output.stdout)
         .split("(q to quit):")
