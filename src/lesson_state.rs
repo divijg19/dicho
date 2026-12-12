@@ -107,7 +107,16 @@ fn compose(seed: &str, entry: &Entry, theme: LessonTheme) -> Vec<LessonMode> {
             } else {
                 LessonMode::Cloze
             };
-            vec![LessonMode::Read, recognition, production]
+            let mut plan = vec![LessonMode::Read, recognition, production];
+            // Harder entries get one more production activity.
+            if entry.difficulty.is_some_and(|value| value >= 0.65) {
+                plan.push(if production == LessonMode::Recall {
+                    LessonMode::Cloze
+                } else {
+                    LessonMode::Recall
+                });
+            }
+            plan
         }
         LessonTheme::Words => vec![
             LessonMode::Vocabulary,
@@ -348,6 +357,34 @@ impl LessonStore {
         Ok((lesson, entry))
     }
 
+    /// Consecutive days with a completed lesson, ending today or yesterday.
+    pub fn streak(&self) -> Result<u32> {
+        let state: LessonState = load_versioned(&self.path, STATE_VERSION)?;
+        let completed = |date: &str| {
+            state
+                .days
+                .get(date)
+                .and_then(|lessons| lessons.get(&self.source))
+                .is_some_and(|lesson| lesson.completed)
+        };
+        let mut date = self.date.clone();
+        if !completed(&date) {
+            let Some(previous) = crate::daily::previous_date(&date) else {
+                return Ok(0);
+            };
+            date = previous;
+        }
+        let mut streak = 0;
+        while completed(&date) {
+            streak += 1;
+            let Some(previous) = crate::daily::previous_date(&date) else {
+                break;
+            };
+            date = previous;
+        }
+        Ok(streak)
+    }
+
     pub fn complete(&self, started: &Lesson) -> Result<()> {
         self.update(started, |lesson| {
             if lesson.position < lesson.plan().len() {
@@ -566,6 +603,45 @@ mod tests {
                 .plan(),
             vec![LessonMode::Recall]
         );
+        fs::remove_dir_all(dir).ok();
+    }
+
+    #[test]
+    fn hard_entries_get_an_extra_activity_deterministically() {
+        let entries = content::load().expect("embedded content");
+        let mut entry = entries[0].clone();
+        entry.difficulty = Some(0.9);
+        let hard = compose("seed", &entry, LessonTheme::Daily);
+        assert_eq!(hard.len(), 4);
+        assert_eq!(hard, compose("seed", &entry, LessonTheme::Daily));
+        entry.difficulty = Some(0.2);
+        assert_eq!(compose("seed", &entry, LessonTheme::Daily).len(), 3);
+    }
+
+    #[test]
+    fn streak_counts_consecutive_completed_days() {
+        let dir = std::env::temp_dir().join(format!("dicho-lesson-streak-{}", std::process::id()));
+        let entries = content::load().expect("embedded content");
+
+        let first = LessonStore::new(&dir, "2026-12-03".to_owned(), None).unwrap();
+        let (lesson, _) = first
+            .start(&entries, &entries, Some(LessonMode::Read), None, None)
+            .unwrap();
+        let finished = first.record(&lesson, Outcome::Done).unwrap();
+        first.complete(&finished).unwrap();
+        assert_eq!(first.streak().unwrap(), 1);
+
+        let second = LessonStore::new(&dir, "2026-12-04".to_owned(), None).unwrap();
+        assert_eq!(second.streak().unwrap(), 1);
+        let (lesson, _) = second
+            .start(&entries, &entries, Some(LessonMode::Read), None, None)
+            .unwrap();
+        let finished = second.record(&lesson, Outcome::Done).unwrap();
+        second.complete(&finished).unwrap();
+        assert_eq!(second.streak().unwrap(), 2);
+
+        let skipped = LessonStore::new(&dir, "2026-12-06".to_owned(), None).unwrap();
+        assert_eq!(skipped.streak().unwrap(), 0);
         fs::remove_dir_all(dir).ok();
     }
 

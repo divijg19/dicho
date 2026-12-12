@@ -108,6 +108,30 @@ fn civil_from_days(days: i64) -> (i64, i64, i64) {
     (year, month, day)
 }
 
+fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
+    let year = if month <= 2 { year - 1 } else { year };
+    let era = if year >= 0 { year } else { year - 399 } / 400;
+    let year_of_era = year - era * 400;
+    let month_prime = (month + 9) % 12;
+    let day_of_year = (153 * month_prime + 2) / 5 + day - 1;
+    let day_of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
+    era * 146_097 + day_of_era - 719_468
+}
+
+/// Format the UTC date before `date` as YYYY-MM-DD.
+pub fn previous_date(date: &str) -> Option<String> {
+    let mut parts = date.split('-');
+    let year = parts.next()?.parse().ok()?;
+    let month = parts.next()?.parse().ok()?;
+    let day = parts.next()?.parse().ok()?;
+    if parts.next().is_some() {
+        return None;
+    }
+    let days = days_from_civil(year, month, day) - 1;
+    let (year, month, day) = civil_from_days(days);
+    Some(format!("{year:04}-{month:02}-{day:02}"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -121,6 +145,15 @@ mod tests {
     fn civil_from_days_matches_known_dates() {
         assert_eq!(civil_from_days(0), (1970, 1, 1));
         assert_eq!(civil_from_days(20_454), (2026, 1, 1));
+    }
+
+    #[test]
+    fn previous_date_crosses_month_and_year_boundaries() {
+        assert_eq!(previous_date("2026-12-12").as_deref(), Some("2026-12-11"));
+        assert_eq!(previous_date("2026-12-01").as_deref(), Some("2026-11-30"));
+        assert_eq!(previous_date("2026-01-01").as_deref(), Some("2025-12-31"));
+        assert_eq!(previous_date("2026-03-01").as_deref(), Some("2026-02-28"));
+        assert_eq!(previous_date("not-a-date"), None);
     }
 
     #[test]
