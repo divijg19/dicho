@@ -10,12 +10,12 @@ pub(super) fn recall(
     let (shown, prompt, reference) = match direction {
         Direction::EsEn => (
             entry.es.as_str(),
-            "Write the English translation (q to quit):",
+            "Write the English translation (q to quit, ? for a hint):",
             entry.en.as_str(),
         ),
         Direction::EnEs => (
             entry.en.as_str(),
-            "Write the Spanish entry (q to quit):",
+            "Write the Spanish entry (q to quit, ? for a hint):",
             entry.es.as_str(),
         ),
         Direction::Mixed => unreachable!("direction is resolved"),
@@ -26,21 +26,27 @@ pub(super) fn recall(
     draft_notice(terminal, entry)?;
     terminal.blank()?;
 
-    let Some(answer) = nonblank_answer(terminal, prompt)? else {
-        return Ok(None);
+    let mut hints = 0;
+    let answer = loop {
+        let Some(answer) = terminal.prompt(prompt)? else {
+            return Ok(None);
+        };
+        terminal.blank()?;
+        if answer == "?" {
+            hints += 1;
+            terminal.line(&format!("Hint: {}", hint(reference, hints)))?;
+            continue;
+        }
+        if !answer.is_empty() {
+            break answer;
+        }
     };
-    let matches = search::same_words(&answer, reference);
-    let feedback = if matches {
-        "Your answer matches the reference."
-    } else {
-        "Your answer differs from the reference. Other wording may also be valid."
-    };
-    terminal.line(feedback)?;
+    let outcome = answer_feedback(terminal, &answer, reference)?;
     reveal(terminal, reference)?;
-    Ok(Some(if matches {
-        Outcome::Correct
+    Ok(Some(if hints > 0 && outcome == Outcome::Correct {
+        Outcome::Assisted
     } else {
-        Outcome::Incorrect
+        outcome
     }))
 }
 
@@ -98,7 +104,29 @@ mod tests {
         let (prompt, reference) = output.split_once("Reference: ").expect("reference reveal");
         assert_eq!(prompt.matches("Write the Spanish entry").count(), 2);
         assert!(prompt.contains("Your answer matches the reference."));
-        assert!(!prompt.contains(&entry.es));
+        assert!(prompt.contains("Watch the accents: ¡Buenos días!"));
+        assert!(
+            !prompt
+                .split("Watch the accents")
+                .next()
+                .expect("before the note")
+                .contains(&entry.es)
+        );
         assert_eq!(reference.trim_end(), entry.es);
+    }
+
+    #[test]
+    fn recall_hint_is_marked_in_the_outcome() {
+        let mut entry = content::load().expect("embedded content").remove(0);
+        entry.es = "Hola mundo.".to_owned();
+        entry.en = "Hello world.".to_owned();
+        let (mut terminal, output) = Terminal::scripted(&["?", "hola mundo"]);
+        assert_eq!(
+            recall(&entry, "2026-12-11", Direction::EnEs, &mut terminal).unwrap(),
+            Some(Outcome::Assisted)
+        );
+        let output = output.text();
+        assert!(output.contains("Hint:"));
+        assert!(output.contains("Reference: Hola mundo."));
     }
 }

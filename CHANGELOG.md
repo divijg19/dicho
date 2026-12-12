@@ -264,4 +264,10 @@
 - Split lesson orchestration and each activity into focused modules.
 - Share activity framing and one locked lesson-state update helper.
 
+## v0.5.20: Answer coaching
+
+- Add `?` hints to recall and keep them in cloze.
+- Note accent-only differences and near misses when comparing answers.
+- Count hinted answers in the lesson summary without replaying them.
+
 Version milestones are tracked here until tagging begins at v0.3.x.

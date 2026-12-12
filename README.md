@@ -4,7 +4,7 @@ A Spanish language companion for your terminal.
 
 `dicho` is a local-first, offline-capable command-line tool whose purpose is to make Spanish a recurring part of everyday computing. It combines curated expressions and literature, a personal vocabulary collection, learning history, linguistic analysis, and personalised content discovery.
 
-> Status: v0.5.19. Daily lessons support eight modes, a configurable direction, and personal decks, and `dicho --help` shows how to get started. Translations are drafts awaiting review.
+> Status: v0.5.20. Daily lessons support eight modes, a configurable direction, and personal decks, and `dicho --help` shows how to get started. Translations are drafts awaiting review.
 
 ## Principles
 
@@ -35,6 +35,8 @@ Start in recall mode with `dicho lesson --mode recall`. Read the English prompt,
 Start with `dicho lesson --mode vocabulary` to see the featured term in its Spanish entry and try its English meaning. The curated gloss is revealed after your answer. The lesson leaves your personal vocabulary unchanged.
 
 Start with `dicho lesson --mode choice` to choose the English translation of the Spanish entry. Pick a number to see the reference and finish the lesson. Option order stays the same when restarting with unchanged content. If the collection has no distinct alternative, the lesson falls back to read mode.
+
+In recall and cloze, type `?` for a hint. Accent-only differences are pointed out, near misses get a spelling note, and hinted answers are counted in the closing summary.
 
 Start with `dicho lesson --mode guess` to reveal a hidden featured word letter by letter, with its English meaning as the clue. Enter a letter or the whole word; six wrong guesses end the round.
 

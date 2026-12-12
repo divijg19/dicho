@@ -55,17 +55,12 @@ pub(super) fn cloze(
         if answer.is_empty() {
             continue;
         }
-        let matched = search::same_words(&answer, secret);
-        if matched {
-            terminal.line("Your answer matches the reference.")?;
-        } else {
-            terminal.line("Your answer differs from the reference.")?;
-        }
+        let outcome = answer_feedback(terminal, &answer, secret)?;
         reveal(terminal, secret)?;
-        return Ok(Some(if matched {
-            Outcome::Correct
+        return Ok(Some(if hints > 0 && outcome == Outcome::Correct {
+            Outcome::Assisted
         } else {
-            Outcome::Incorrect
+            outcome
         }));
     }
     Ok(None)
@@ -94,56 +89,6 @@ fn blank_term(text: &str, term: &str) -> Option<String> {
 }
 
 /// Word byte spans in order.
-pub(super) fn word_spans(text: &str) -> impl Iterator<Item = ((usize, usize), &str)> {
-    let mut spans = Vec::new();
-    let mut start = None;
-    for (index, character) in text.char_indices() {
-        if character.is_alphanumeric() {
-            start.get_or_insert(index);
-        } else if let Some(begin) = start.take() {
-            spans.push(((begin, index), &text[begin..index]));
-        }
-    }
-    if let Some(begin) = start {
-        spans.push(((begin, text.len()), &text[begin..]));
-    }
-    spans.into_iter()
-}
-
-fn hint(term: &str, level: usize) -> String {
-    let characters: Vec<char> = term.chars().collect();
-    match level {
-        1 => format!(
-            "Starts with '{}' and has {} characters.",
-            characters[0],
-            characters.len()
-        ),
-        2 => {
-            let pattern: String = characters
-                .iter()
-                .enumerate()
-                .map(|(index, character)| {
-                    if index == 0 || index + 1 == characters.len() {
-                        *character
-                    } else if character.is_whitespace() {
-                        ' '
-                    } else {
-                        '_'
-                    }
-                })
-                .collect();
-            format!("Pattern: {pattern}")
-        }
-        _ => {
-            let revealed: String = characters
-                .iter()
-                .take(characters.len().saturating_sub(2).max(1))
-                .collect();
-            format!("It begins with '{revealed}'.")
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -160,7 +105,7 @@ mod tests {
         let (mut terminal, output) = Terminal::scripted(&["?", "dia"]);
         assert_eq!(
             cloze(&entry, "2026-12-11", Direction::EnEs, &mut terminal).expect("cloze lesson"),
-            Some(Outcome::Correct)
+            Some(Outcome::Assisted)
         );
         let output = output.text();
         assert!(output.contains("El ____ es largo."));
@@ -180,15 +125,6 @@ mod tests {
             Some("El ____ es largo.")
         );
         assert_eq!(blank_term("Nada que ver.", "casa"), None);
-    }
-
-    #[test]
-    fn hints_reveal_progressively() {
-        assert_eq!(hint("casa", 1), "Starts with 'c' and has 4 characters.");
-        assert_eq!(hint("casa", 2), "Pattern: c__a");
-        assert_eq!(hint("casa", 3), "It begins with 'ca'.");
-        assert_eq!(hint("a", 3), "It begins with 'a'.");
-        assert_eq!(hint("ab", 3), "It begins with 'a'.");
     }
 
     #[test]

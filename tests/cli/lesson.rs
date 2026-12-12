@@ -808,6 +808,26 @@ fn themes_choose_the_activity_mix_and_status_names_them() {
     fs::remove_dir_all(dir).ok();
 }
 
+#[test]
+fn hint_use_appears_in_the_summary() {
+    let dir = temp_data_dir("lesson-hint-summary");
+    let source = dir.join("collection.jsonl");
+    write_source(&source, "hint-entry");
+    dicho()
+        .env("DICHO_DATA_DIR", &dir)
+        .args(["lesson", "--source"])
+        .arg(&source)
+        .args(["--mode", "recall"])
+        .write_stdin("?\nCustom phrase.\n")
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("Hint:"))
+        .stdout(predicate::str::contains(
+            "Lesson complete. 1/1 activities finished. 1 answered with hints.",
+        ));
+    fs::remove_dir_all(dir).ok();
+}
+
 fn lesson_prompt(output: &std::process::Output) -> String {
     String::from_utf8_lossy(&output.stdout)
         .split("(q to quit):")

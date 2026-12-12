@@ -126,6 +126,8 @@ pub enum Outcome {
     Done,
     Correct,
     Incorrect,
+    /// Finished correctly after using a hint.
+    Assisted,
 }
 
 impl Outcome {
@@ -134,6 +136,7 @@ impl Outcome {
             Self::Done => "done",
             Self::Correct => "correct",
             Self::Incorrect => "to review",
+            Self::Assisted => "with hint",
         }
     }
 }
