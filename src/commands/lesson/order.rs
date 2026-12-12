@@ -1,4 +1,3 @@
-use super::cloze::word_spans;
 use super::*;
 
 pub(super) fn order(entry: &Entry, date: &str, terminal: &mut Terminal) -> Result<Option<Outcome>> {
