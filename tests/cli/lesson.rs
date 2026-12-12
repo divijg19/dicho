@@ -53,7 +53,8 @@ fn choice_restarts_with_the_same_options_and_completes_on_a_nonmatching_choice()
         .write_stdin(format!("\nwords\n0\n3\n{wrong_number}\n{right_number}\n"))
         .assert()
         .success()
-        .stdout(predicate::str::contains("Choose 1–2").count(6))
+        .stdout(predicate::str::contains("Choose 1–2").count(5))
+        .stdout(predicate::str::contains("Review 1/1: vocabulary"))
         .stdout(predicate::str::contains(
             "Your choice differs from the reference.",
         ))
@@ -323,7 +324,7 @@ fn status_is_read_only_and_restart_changes_the_mode() {
     status()
         .assert()
         .success()
-        .stdout("Today's lesson: not started.\n");
+        .stdout("Today's lesson: not started.\nStreak: 0 days.\n");
     assert!(!dir.join("lessons.json").exists());
 
     dicho()
@@ -365,7 +366,8 @@ fn status_is_read_only_and_restart_changes_the_mode() {
     status()
         .assert()
         .success()
-        .stdout(predicate::str::contains("complete in recall mode"));
+        .stdout(predicate::str::contains("complete in recall mode"))
+        .stdout(predicate::str::contains("Streak: 1 day."));
     fs::remove_dir_all(dir).ok();
 }
 
@@ -376,7 +378,7 @@ fn practice_never_changes_daily_state_and_can_repeat() {
         dicho()
             .env("DICHO_DATA_DIR", &dir)
             .args(["lesson", "--practice"])
-            .write_stdin("\n1\nanswer\n")
+            .write_stdin("\n1\nanswer\n1\nanswer\n")
             .assert()
             .success()
             .stdout(predicate::str::contains("Practice complete."));
@@ -389,7 +391,7 @@ fn practice_never_changes_daily_state_and_can_repeat() {
         .args(["lesson", "--status"])
         .assert()
         .success()
-        .stdout("Today's lesson: not started.\n");
+        .stdout("Today's lesson: not started.\nStreak: 0 days.\n");
     fs::remove_dir_all(dir).ok();
 }
 
@@ -825,6 +827,37 @@ fn hint_use_appears_in_the_summary() {
         .stdout(predicate::str::contains(
             "Lesson complete. 1/1 activities finished. 1 answered with hints.",
         ));
+    fs::remove_dir_all(dir).ok();
+}
+
+#[test]
+fn a_missed_recall_is_reviewed_with_cloze() {
+    let dir = temp_data_dir("lesson-adaptive-repaso");
+    let source = dir.join("collection.jsonl");
+    write_source(&source, "adaptive-entry");
+    let lesson = || {
+        let mut command = dicho();
+        command
+            .env("DICHO_DATA_DIR", &dir)
+            .args(["lesson", "--source"])
+            .arg(&source);
+        command
+    };
+
+    lesson()
+        .args(["--mode", "recall"])
+        .write_stdin("wrong answer\n")
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("Repaso"))
+        .stdout(predicate::str::contains("Review 1/1: cloze"))
+        .stdout(predicate::str::contains("Lesson complete.").not());
+    lesson()
+        .write_stdin("phrase\n")
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("Review 1/1: cloze"))
+        .stdout(predicate::str::contains("Lesson complete."));
     fs::remove_dir_all(dir).ok();
 }
 

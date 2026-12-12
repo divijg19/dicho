@@ -124,14 +124,15 @@ pub(super) fn run(
         terminal.heading("Repaso")?;
         terminal.blank()?;
         for (index, activity) in missed.iter().enumerate() {
+            let review = repaso(*activity);
             terminal.line(&format!(
                 "Review {}/{}: {}",
                 index + 1,
                 missed.len(),
-                activity.name()
+                review.name()
             ))?;
             terminal.blank()?;
-            if play(*activity, entry, entries, pool, &date, direction, terminal)?.is_none() {
+            if play(review, entry, entries, pool, &date, direction, terminal)?.is_none() {
                 return incomplete(&lesson, &plan, terminal);
             }
             terminal.blank()?;
@@ -142,6 +143,20 @@ pub(super) fn run(
     store.complete(&lesson)?;
     terminal.line(&summary(&lesson, &plan))?;
     Ok(())
+}
+
+/// A different activity for reviewing a missed one.
+fn repaso(activity: LessonMode) -> LessonMode {
+    match activity {
+        LessonMode::Recall => LessonMode::Cloze,
+        LessonMode::Cloze => LessonMode::Recall,
+        LessonMode::Choice => LessonMode::Vocabulary,
+        LessonMode::Vocabulary => LessonMode::Choice,
+        LessonMode::Matching => LessonMode::Choice,
+        LessonMode::Order => LessonMode::Recall,
+        LessonMode::Guess => LessonMode::Cloze,
+        LessonMode::Read | LessonMode::Mixed => LessonMode::Recall,
+    }
 }
 
 fn plan_for(
@@ -337,14 +352,15 @@ fn play(
 
 pub(super) fn status(source: Option<&Path>, terminal: &mut Terminal) -> Result<()> {
     let store = LessonStore::new(&storage::Store::data_dir()?, daily::today()?, source)?;
+    let streak = store.streak()?;
     match store.status()? {
-        None => terminal.line("Today's lesson: not started."),
+        None => terminal.line("Today's lesson: not started.")?,
         Some(lesson) if lesson.completed => {
             terminal.line(&format!(
                 "Today's lesson: complete in {}.",
                 lesson_label(&lesson)
             ))?;
-            terminal.line(&activity_sequence(&lesson))
+            terminal.line(&activity_sequence(&lesson))?;
         }
         Some(lesson) => {
             terminal.line(&format!(
@@ -353,9 +369,11 @@ pub(super) fn status(source: Option<&Path>, terminal: &mut Terminal) -> Result<(
                 lesson.plan().len(),
                 lesson_label(&lesson)
             ))?;
-            terminal.line(&activity_sequence(&lesson))
+            terminal.line(&activity_sequence(&lesson))?;
         }
     }
+    let noun = if streak == 1 { "day" } else { "days" };
+    terminal.line(&format!("Streak: {streak} {noun}."))
 }
 
 fn lesson_label(lesson: &Lesson) -> String {
@@ -480,6 +498,14 @@ fn hint(term: &str, level: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn repaso_uses_a_different_activity() {
+        assert_eq!(repaso(LessonMode::Recall), LessonMode::Cloze);
+        assert_eq!(repaso(LessonMode::Cloze), LessonMode::Recall);
+        assert_eq!(repaso(LessonMode::Choice), LessonMode::Vocabulary);
+        assert_ne!(repaso(LessonMode::Guess), LessonMode::Guess);
+    }
 
     #[test]
     fn coaching_notes_accents_and_close_answers() {

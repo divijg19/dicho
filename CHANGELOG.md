@@ -270,4 +270,9 @@
 - Note accent-only differences and near misses when comparing answers.
 - Count hinted answers in the lesson summary without replaying them.
 
+## v0.5.21: Adaptive repaso and streaks
+
+- Give harder entries an extra production activity and review misses with a different game.
+- Show the consecutive-day lesson streak in `dicho lesson --status`.
+
 Version milestones are tracked here until tagging begins at v0.3.x.
