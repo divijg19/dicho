@@ -1,0 +1,161 @@
+use super::*;
+
+pub(super) fn choice(
+    entry: &Entry,
+    entries: &[Entry],
+    date: &str,
+    terminal: &mut Terminal,
+) -> Result<Option<Outcome>> {
+    let mut options = choice_options(entry, entries, date);
+    if options.len() == 1 {
+        return Ok(read_fallback(
+            entry,
+            terminal,
+            "No distinct translation choices in this collection. Starting a read activity.",
+        )?
+        .then_some(Outcome::Done));
+    }
+    let correct = (id::fnv1a(&format!("{date}:{}", entry.id)) % options.len() as u64) as usize;
+    options.swap(0, correct);
+
+    begin_activity(terminal, "Daily Spanish choice")?;
+    terminal.line(&format!("  {}", entry.es))?;
+    terminal.blank()?;
+    for (index, option) in options.iter().enumerate() {
+        terminal.line(&format!("  {}. {}", index + 1, option.en))?;
+    }
+    if options
+        .iter()
+        .any(|option| option.translation_status == TranslationStatus::Draft)
+    {
+        terminal.line("  Options include draft translations awaiting review.")?;
+    }
+    terminal.blank()?;
+
+    let prompt = format!("Choose 1–{} (q to quit):", options.len());
+    while let Some(answer) = terminal.prompt(&prompt)? {
+        terminal.blank()?;
+        let Ok(number) = answer.parse::<usize>() else {
+            terminal.line(&format!("Enter a number from 1 to {}.", options.len()))?;
+            continue;
+        };
+        if !(1..=options.len()).contains(&number) {
+            terminal.line(&format!("Enter a number from 1 to {}.", options.len()))?;
+            continue;
+        }
+        let matched = number == correct + 1;
+        if matched {
+            terminal.line("Your choice matches the reference.")?;
+        } else {
+            terminal.line("Your choice differs from the reference.")?;
+        }
+        reveal(terminal, &entry.en)?;
+        draft_notice(terminal, entry)?;
+        return Ok(Some(if matched {
+            Outcome::Correct
+        } else {
+            Outcome::Incorrect
+        }));
+    }
+    Ok(None)
+}
+
+/// The reference followed by up to two distinct alternatives.
+fn choice_options<'a>(entry: &'a Entry, entries: &'a [Entry], date: &str) -> Vec<&'a Entry> {
+    let mut options = vec![entry];
+    let mut seen = HashSet::from([translation_key(&entry.en)]);
+    let start = id::fnv1a(&format!("{date}:{}:options", entry.id)) as usize % entries.len();
+    options.extend(
+        (0..entries.len())
+            .map(|offset| &entries[(start + offset) % entries.len()])
+            .filter(|candidate| {
+                candidate.id != entry.id && seen.insert(translation_key(&candidate.en))
+            })
+            .take(2),
+    );
+    options
+}
+
+pub(super) fn translation_key(text: &str) -> String {
+    text.split_whitespace()
+        .map(str::to_lowercase)
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn choice_shows_at_most_three_distinct_translations() {
+        let mut entries: Vec<_> = content::load()
+            .expect("embedded content")
+            .into_iter()
+            .take(5)
+            .collect();
+        for (entry, translation) in entries.iter_mut().zip([
+            "The reference.",
+            " THE   REFERENCE. ",
+            "First alternative.",
+            "Second alternative.",
+            "Unused alternative.",
+        ]) {
+            entry.en = translation.to_owned();
+        }
+        let (mut terminal, output) = Terminal::scripted(&[]);
+        assert!(
+            choice(&entries[0], &entries, "2026-12-03", &mut terminal)
+                .unwrap()
+                .is_none()
+        );
+        let output = output.text();
+        assert!(output.contains("The reference."));
+        assert!(output.contains("First alternative."));
+        assert!(output.contains("Second alternative."));
+        assert!(!output.contains("THE   REFERENCE."));
+        assert!(!output.contains("Unused alternative."));
+        assert!(output.contains("Choose 1–3"));
+        assert!(!output.contains("Reference:"));
+
+        let number = output
+            .lines()
+            .find_map(|line| line.trim().strip_suffix(". The reference."))
+            .expect("number of the reference option");
+        let (mut terminal, output) = Terminal::scripted(&[number]);
+        assert!(
+            choice(&entries[0], &entries, "2026-12-03", &mut terminal)
+                .unwrap()
+                .is_some()
+        );
+        assert!(output.text().contains("Your choice matches the reference."));
+        assert!(output.text().contains("Reference: The reference."));
+    }
+
+    #[test]
+    fn choice_alternatives_vary_with_the_date() {
+        let entries: Vec<_> = content::load()
+            .expect("embedded content")
+            .into_iter()
+            .take(10)
+            .collect();
+        let entry = &entries[0];
+        let alternatives: HashSet<String> = (1..=20)
+            .flat_map(|day| {
+                choice_options(entry, &entries, &format!("2026-12-{day:02}"))
+                    .into_iter()
+                    .skip(1)
+                    .map(|option| option.id.clone())
+                    .collect::<Vec<_>>()
+            })
+            .collect();
+        assert!(alternatives.len() > 2, "{alternatives:?}");
+        let ids = |date: &str| -> Vec<String> {
+            choice_options(entry, &entries, date)
+                .into_iter()
+                .map(|option| option.id.clone())
+                .collect()
+        };
+        assert_eq!(ids("2026-12-01"), ids("2026-12-01"));
+    }
+}

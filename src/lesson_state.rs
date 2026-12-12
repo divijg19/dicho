@@ -346,54 +346,44 @@ impl LessonStore {
     }
 
     pub fn complete(&self, started: &Lesson) -> Result<()> {
-        let _lock = self.lock()?;
-        let mut state: LessonState = load_versioned(&self.path, STATE_VERSION)?;
-        let lesson = state
-            .days
-            .get_mut(&self.date)
-            .and_then(|lessons| lessons.get_mut(&self.source))
-            .context("the daily lesson no longer exists")?;
-        if lesson.entry_id != started.entry_id || lesson.plan() != started.plan() {
-            bail!("the daily lesson changed; start it again");
-        }
-        if lesson.position < lesson.plan().len() {
-            bail!("the daily lesson is not finished");
-        }
-        if !lesson.replayed && !lesson.missed().is_empty() {
-            bail!("the missed activities have not been replayed");
-        }
-        if !lesson.completed {
+        self.update(started, |lesson| {
+            if lesson.position < lesson.plan().len() {
+                bail!("the daily lesson is not finished");
+            }
+            if !lesson.replayed && !lesson.missed().is_empty() {
+                bail!("the missed activities have not been replayed");
+            }
             lesson.completed = true;
-            save_versioned(&self.path, STATE_VERSION, &state)?;
-        }
-        Ok(())
+            Ok(())
+        })
     }
 
     /// Record the outcome of the next activity and return the updated lesson.
     pub fn record(&self, started: &Lesson, outcome: Outcome) -> Result<Lesson> {
-        let _lock = self.lock()?;
-        let mut state: LessonState = load_versioned(&self.path, STATE_VERSION)?;
-        let lesson = state
-            .days
-            .get_mut(&self.date)
-            .and_then(|lessons| lessons.get_mut(&self.source))
-            .context("the daily lesson no longer exists")?;
-        if lesson.entry_id != started.entry_id
-            || lesson.plan() != started.plan()
-            || lesson.position != started.position
-            || lesson.position >= lesson.plan().len()
-        {
-            bail!("the daily lesson changed; start it again");
-        }
-        lesson.outcomes.push(outcome);
-        lesson.position += 1;
-        let updated = lesson.clone();
-        save_versioned(&self.path, STATE_VERSION, &state)?;
-        Ok(updated)
+        self.update(started, |lesson| {
+            if lesson.position != started.position || lesson.position >= lesson.plan().len() {
+                bail!("the daily lesson changed; start it again");
+            }
+            lesson.outcomes.push(outcome);
+            lesson.position += 1;
+            Ok(lesson.clone())
+        })
     }
 
     /// Mark the missed-activity replay as done.
     pub fn mark_replayed(&self, started: &Lesson) -> Result<Lesson> {
+        self.update(started, |lesson| {
+            lesson.replayed = true;
+            Ok(lesson.clone())
+        })
+    }
+
+    /// Apply one change to today's lesson under a lock and save it.
+    fn update<T>(
+        &self,
+        started: &Lesson,
+        change: impl FnOnce(&mut Lesson) -> Result<T>,
+    ) -> Result<T> {
         let _lock = self.lock()?;
         let mut state: LessonState = load_versioned(&self.path, STATE_VERSION)?;
         let lesson = state
@@ -404,10 +394,9 @@ impl LessonStore {
         if lesson.entry_id != started.entry_id || lesson.plan() != started.plan() {
             bail!("the daily lesson changed; start it again");
         }
-        lesson.replayed = true;
-        let updated = lesson.clone();
+        let result = change(lesson)?;
         save_versioned(&self.path, STATE_VERSION, &state)?;
-        Ok(updated)
+        Ok(result)
     }
 
     fn lock(&self) -> Result<File> {

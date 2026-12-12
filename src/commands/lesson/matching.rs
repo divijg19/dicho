@@ -1,0 +1,137 @@
+use super::choice::translation_key;
+use super::*;
+
+pub(super) fn matching(
+    entry: &Entry,
+    entries: &[Entry],
+    date: &str,
+    terminal: &mut Terminal,
+) -> Result<Option<Outcome>> {
+    let pairs = matching_pairs(entry, entries, date);
+    if pairs.len() < 2 {
+        return Ok(read_fallback(
+            entry,
+            terminal,
+            "Not enough distinct entries for a matching game. Starting a read activity.",
+        )?
+        .then_some(Outcome::Done));
+    }
+
+    begin_activity(terminal, "Daily Spanish Empareja")?;
+    for (index, (spanish, _)) in pairs.iter().enumerate() {
+        terminal.line(&format!("  {}. {spanish}", index + 1))?;
+    }
+    terminal.blank()?;
+    let order = shuffled_order(pairs.len(), date);
+    for (position, pair) in order.iter().enumerate() {
+        terminal.line(&format!("  {}. {}", position + 1, pairs[*pair].1))?;
+    }
+    terminal.blank()?;
+
+    let mut matched = vec![false; pairs.len()];
+    let mut mistakes = 0;
+    for index in 0..pairs.len() {
+        terminal.line(&format!("Spanish {}: {}", index + 1, pairs[index].0))?;
+        loop {
+            let Some(answer) = terminal.prompt("Match with English number (q to quit):")? else {
+                return Ok(None);
+            };
+            terminal.blank()?;
+            let Ok(number) = answer.parse::<usize>() else {
+                terminal.line(&format!("Enter a number from 1 to {}.", pairs.len()))?;
+                continue;
+            };
+            if !(1..=pairs.len()).contains(&number) {
+                terminal.line(&format!("Enter a number from 1 to {}.", pairs.len()))?;
+                continue;
+            }
+            let chosen = order[number - 1];
+            if matched[chosen] {
+                terminal.line("That translation is already matched. Choose another.")?;
+                continue;
+            }
+            if chosen == index {
+                matched[index] = true;
+                terminal.line("Match!")?;
+                break;
+            }
+            mistakes += 1;
+            terminal.line("Not a match. Try again.")?;
+        }
+    }
+    let noun = if mistakes == 1 { "mistake" } else { "mistakes" };
+    terminal.line(&format!("All pairs matched. {mistakes} {noun}."))?;
+    Ok(Some(if mistakes == 0 {
+        Outcome::Correct
+    } else {
+        Outcome::Incorrect
+    }))
+}
+
+/// Up to four pairs, starting with the daily entry and then distinct entries.
+fn matching_pairs(entry: &Entry, entries: &[Entry], date: &str) -> Vec<(String, String)> {
+    let start = id::fnv1a(date) as usize % entries.len();
+    let ordered = std::iter::once(entry)
+        .chain((0..entries.len()).map(|offset| &entries[(start + offset) % entries.len()]));
+    let mut seen = HashSet::new();
+    let mut pairs = Vec::new();
+    for candidate in ordered {
+        if seen.insert(translation_key(&candidate.en)) {
+            pairs.push((candidate.es.clone(), candidate.en.clone()));
+            if pairs.len() == 4 {
+                break;
+            }
+        }
+    }
+    pairs
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn matching_pairs_are_distinct_stable_and_start_with_the_entry() {
+        let entries = content::load().expect("embedded content");
+        let entry = &entries[5];
+        let pairs = matching_pairs(entry, &entries, "2026-12-11");
+        assert_eq!(pairs.len(), 4);
+        assert_eq!(pairs[0].0, entry.es);
+        let unique: HashSet<_> = pairs.iter().map(|(_, en)| translation_key(en)).collect();
+        assert_eq!(unique.len(), pairs.len());
+        assert_eq!(pairs, matching_pairs(entry, &entries, "2026-12-11"));
+
+        let order = shuffled_order(pairs.len(), "2026-12-11");
+        assert_eq!(order, shuffled_order(pairs.len(), "2026-12-11"));
+        assert!(
+            order
+                .iter()
+                .enumerate()
+                .any(|(index, value)| index != *value)
+        );
+    }
+
+    #[test]
+    fn matching_requires_correct_pairs_and_counts_mistakes() {
+        let entries = content::load().expect("embedded content");
+        let entry = &entries[5];
+        let pairs = matching_pairs(entry, &entries, "2026-12-11");
+        let order = shuffled_order(pairs.len(), "2026-12-11");
+        let number_of = |index: usize| order.iter().position(|value| *value == index).unwrap() + 1;
+
+        let mut lines = Vec::new();
+        let first = number_of(0);
+        lines.push(if first == 1 { 2 } else { 1 }.to_string());
+        lines.push(first.to_string());
+        lines.extend((1..pairs.len()).map(|index| number_of(index).to_string()));
+        let scripted: Vec<&str> = lines.iter().map(String::as_str).collect();
+
+        let (mut terminal, output) = Terminal::scripted(&scripted);
+        let outcome =
+            matching(entry, &entries, "2026-12-11", &mut terminal).expect("matching game");
+        assert_eq!(outcome, Some(Outcome::Incorrect));
+        let output = output.text();
+        assert!(output.contains("Not a match. Try again."));
+        assert!(output.contains("All pairs matched. 1 mistake."));
+    }
+}
