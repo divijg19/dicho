@@ -1,12 +1,12 @@
 use std::fs::{self, OpenOptions};
 use std::io::Write;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 
 use crate::daily;
-use crate::storage::Store;
+use crate::storage::{Store, lock_state};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -37,13 +37,12 @@ fn path() -> Result<PathBuf> {
     Ok(Store::data_dir()?.join("history.jsonl"))
 }
 
-fn read_all() -> Result<Vec<Event>> {
-    let path = path()?;
+fn read_events(path: &Path) -> Result<Vec<Event>> {
     if !path.exists() {
         return Ok(Vec::new());
     }
     let text =
-        fs::read_to_string(&path).with_context(|| format!("cannot read {}", path.display()))?;
+        fs::read_to_string(path).with_context(|| format!("cannot read {}", path.display()))?;
     let mut events = Vec::new();
     for (index, line) in text.lines().enumerate() {
         if line.trim().is_empty() {
@@ -56,8 +55,7 @@ fn read_all() -> Result<Vec<Event>> {
     Ok(events)
 }
 
-pub fn append(kind: EventKind, id: &str) -> Result<()> {
-    let path = path()?;
+fn append_event(path: &Path, kind: EventKind, id: &str) -> Result<()> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
     }
@@ -70,27 +68,40 @@ pub fn append(kind: EventKind, id: &str) -> Result<()> {
     let mut file = OpenOptions::new()
         .create(true)
         .append(true)
-        .open(&path)
+        .open(path)
         .with_context(|| format!("cannot open {}", path.display()))?;
     writeln!(file, "{line}")?;
     Ok(())
 }
 
+pub fn append(kind: EventKind, id: &str) -> Result<()> {
+    let path = path()?;
+    let _lock = lock_state(&path)?;
+    append_event(&path, kind, id)
+}
+
 /// Record a daily encounter once per UTC date.
 pub fn record_daily_if_new(date: &str, id: &str) -> Result<bool> {
-    let events = read_all()?;
+    let path = path()?;
+    let _lock = lock_state(&path)?;
+    let events = read_events(&path)?;
     if events
         .iter()
         .any(|event| event.kind == EventKind::Daily && event.time.starts_with(date))
     {
         return Ok(false);
     }
-    append(EventKind::Daily, id)?;
+    append_event(&path, EventKind::Daily, id)?;
     Ok(true)
 }
 
 pub fn recent(limit: usize) -> Result<Vec<Event>> {
-    let events = read_all()?;
+    let path = path()?;
+    if !path.exists() {
+        return Ok(Vec::new());
+    }
+    let _lock = lock_state(&path)?;
+    let events = read_events(&path)?;
     let start = events.len().saturating_sub(limit);
     Ok(events[start..].to_vec())
 }

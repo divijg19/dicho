@@ -152,3 +152,29 @@ fn repeated_unsave_records_one_event() {
     assert!(text.contains("  unsave  refran-001"));
     fs::remove_dir_all(&dir).ok();
 }
+
+#[test]
+fn concurrent_daily_invocations_record_one_history_event() {
+    let dir = temp_data_dir("history-concurrent");
+    let config = dir.join("config");
+    fs::create_dir_all(&config).expect("config directory should be created");
+    let children: Vec<_> = (0..4)
+        .map(|_| {
+            std::process::Command::new(env!("CARGO_BIN_EXE_dicho"))
+                .env("DICHO_DATA_DIR", &dir)
+                .env("DICHO_CONFIG_DIR", &config)
+                .arg("daily")
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .spawn()
+                .expect("process should start")
+        })
+        .collect();
+    for mut child in children {
+        assert!(child.wait().expect("process should finish").success());
+    }
+
+    let history = fs::read_to_string(dir.join("history.jsonl")).expect("history file");
+    assert_eq!(history.lines().count(), 1);
+    fs::remove_dir_all(dir).ok();
+}
