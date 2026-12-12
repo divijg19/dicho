@@ -183,28 +183,38 @@ pub fn run(command: VocabCommand, entries: &[Entry], terminal: &mut io::Terminal
             }
         }
         VocabCommand::Remove { id } => {
-            if let Some(position) = items.iter().position(|item| item.id == id) {
-                items.remove(position);
-                store.save(&items)?;
-                terminal.line(&format!("Removed {id}"))?;
-            }
+            let position = items
+                .iter()
+                .position(|item| item.id == id)
+                .ok_or_else(|| anyhow!("no vocabulary item with id '{id}'"))?;
+            items.remove(position);
+            store.save(&items)?;
+            terminal.line(&format!("Removed {id}"))?;
         }
         VocabCommand::Save { id } => {
-            if let Some(position) = items.iter().position(|item| item.id == id)
-                && !items[position].saved
-            {
+            let position = items
+                .iter()
+                .position(|item| item.id == id)
+                .ok_or_else(|| anyhow!("no vocabulary item with id '{id}'"))?;
+            if items[position].saved {
+                terminal.line(&format!("Already saved {id}."))?;
+            } else {
                 items[position].saved = true;
                 store.save(&items)?;
                 terminal.line(&format!("Saved {id}"))?;
             }
         }
         VocabCommand::Unsave { id } => {
-            if let Some(position) = items.iter().position(|item| item.id == id)
-                && items[position].saved
-            {
+            let position = items
+                .iter()
+                .position(|item| item.id == id)
+                .ok_or_else(|| anyhow!("no vocabulary item with id '{id}'"))?;
+            if items[position].saved {
                 items[position].saved = false;
                 store.save(&items)?;
                 terminal.line(&format!("Unsaved {id}"))?;
+            } else {
+                terminal.line(&format!("Not saved: {id}."))?;
             }
         }
     }

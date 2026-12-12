@@ -26,7 +26,7 @@ fn local_commands_only_require_content_when_they_use_it() {
         .args(["unsave", "missing"])
         .assert()
         .success()
-        .stdout("");
+        .stdout("No saved entry with id 'missing'.\n");
     let add = command()
         .args(["vocab", "add", "hola", "--meaning", "hello"])
         .assert()
@@ -150,6 +150,50 @@ fn history_limit_must_be_positive() {
         .assert()
         .failure()
         .stderr(predicate::str::contains("history limit must be at least 1"));
+}
+
+#[test]
+fn config_command_shows_resolved_paths_and_settings() {
+    let dir = temp_data_dir("config-show");
+    let config_dir = dir.join("config");
+    fs::create_dir_all(&config_dir).expect("config directory should be created");
+    let command = || {
+        let mut command = dicho();
+        command
+            .env("DICHO_CONFIG_DIR", &config_dir)
+            .env("DICHO_DATA_DIR", &dir);
+        command
+    };
+
+    let output = command()
+        .arg("config")
+        .output()
+        .expect("command should run");
+    assert!(output.status.success());
+    let text = String::from_utf8_lossy(&output.stdout);
+    assert!(text.contains(&format!(
+        "Config: {}/config.json (not created)",
+        config_dir.display()
+    )));
+    assert!(text.contains(&format!("Data:   {}", dir.display())));
+    assert!(text.contains("Color:  auto"));
+    assert!(text.contains("Source: embedded"));
+    assert!(text.contains("Lesson mode: read (default)"));
+
+    fs::write(
+        config_dir.join("config.json"),
+        "{\"color\":\"never\",\"lesson_mode\":\"recall\"}",
+    )
+    .expect("config should be written");
+    let output = command()
+        .arg("config")
+        .output()
+        .expect("command should run");
+    let text = String::from_utf8_lossy(&output.stdout);
+    assert!(text.contains("Color:  never"));
+    assert!(text.contains("Lesson mode: recall"));
+    assert!(!text.contains("(not created)"));
+    fs::remove_dir_all(dir).ok();
 }
 
 #[test]

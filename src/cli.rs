@@ -33,6 +33,7 @@ Daily use:
   dicho                          Start or resume today's lesson in a terminal
   dicho lesson --status          Check today's lesson without changing it
   dicho lesson --mode recall     Choose a mode when starting today's lesson
+  dicho lesson --theme words     Change the activity mix for a new lesson
   dicho lesson --restart         Start today's lesson over
   dicho lesson --practice        Try a lesson without changing progress
   dicho daily                    Show today's entry without a prompt
@@ -49,7 +50,10 @@ Saved entries:
 
 Personal vocabulary:
   dicho vocab add hola --meaning hello
-  dicho vocab list"
+  dicho vocab list
+
+Settings:
+  dicho config"
 )]
 pub struct Cli {
     /// Load a curated JSONL collection from a file instead of the embedded one
@@ -166,7 +170,15 @@ pub enum Command {
     /// Start or restart today's lesson
     Lesson {
         /// Choose the mode when starting a new lesson
-        #[arg(long, value_enum)]
+        #[arg(
+            long,
+            value_enum,
+            long_help = "Choose the mode when starting a new lesson.\n\n\
+Daily theme: read (default), choice, recall, cloze\n\
+Words theme: vocabulary, matching, guess\n\
+Writing theme: cloze, recall, order\n\
+Reading theme: read, choice, order"
+        )]
         mode: Option<LessonMode>,
         /// Show today's lesson state without changing it
         #[arg(long, conflicts_with_all = ["mode", "restart", "practice"])]
@@ -238,6 +250,8 @@ pub enum Command {
         #[arg(long, default_value_t = 10)]
         limit: usize,
     },
+    /// Show resolved paths and settings
+    Config,
     /// Manage personal vocabulary
     Vocab {
         #[command(subcommand)]

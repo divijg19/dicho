@@ -17,6 +17,16 @@ pub enum ColorPolicy {
     Never,
 }
 
+impl ColorPolicy {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Auto => "auto",
+            Self::Always => "always",
+            Self::Never => "never",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Config {
     #[serde(default)]
@@ -43,7 +53,7 @@ impl Config {
             .with_context(|| format!("invalid configuration in {}", path.display()))
     }
 
-    fn path() -> Result<PathBuf> {
+    pub fn path() -> Result<PathBuf> {
         if let Some(dir) = std::env::var_os("DICHO_CONFIG_DIR")
             && !dir.is_empty()
         {

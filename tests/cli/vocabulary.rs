@@ -110,7 +110,7 @@ fn vocab_saved_flag_filters_items() {
         .args(["vocab", "save", &id])
         .output()
         .expect("command should run");
-    assert!(repeated.stdout.is_empty());
+    assert!(String::from_utf8_lossy(&repeated.stdout).contains("Already saved"));
 
     dicho()
         .env("DICHO_DATA_DIR", &dir)
@@ -124,6 +124,23 @@ fn vocab_saved_flag_filters_items() {
         .output()
         .expect("command should run");
     assert!(String::from_utf8_lossy(&empty_again.stdout).contains("No vocabulary items."));
+    dicho()
+        .env("DICHO_DATA_DIR", &dir)
+        .args(["vocab", "unsave", &id])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("Not saved"));
+    dicho()
+        .env("DICHO_DATA_DIR", &dir)
+        .args(["vocab", "remove", &id])
+        .assert()
+        .success();
+    dicho()
+        .env("DICHO_DATA_DIR", &dir)
+        .args(["vocab", "remove", &id])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("no vocabulary item"));
     fs::remove_dir_all(&dir).ok();
 }
 

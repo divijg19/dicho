@@ -101,7 +101,7 @@ fn cannot_save_an_unknown_id() {
 }
 
 #[test]
-fn unsave_missing_id_is_a_silent_no_op() {
+fn unsave_missing_id_reports_and_records_nothing() {
     let dir = temp_data_dir("unsave-noop");
     let output = dicho()
         .env("DICHO_DATA_DIR", &dir)
@@ -109,7 +109,10 @@ fn unsave_missing_id_is_a_silent_no_op() {
         .output()
         .expect("command should run");
     assert!(output.status.success());
-    assert!(output.stdout.is_empty());
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        "No saved entry with id 'refran-001'.\n"
+    );
     dicho()
         .env("DICHO_DATA_DIR", &dir)
         .arg("history")
@@ -139,7 +142,10 @@ fn repeated_unsave_records_one_event() {
         .output()
         .expect("command should run");
     assert!(second.status.success());
-    assert!(second.stdout.is_empty());
+    assert_eq!(
+        String::from_utf8_lossy(&second.stdout),
+        "No saved entry with id 'refran-001'.\n"
+    );
 
     let output = dicho()
         .env("DICHO_DATA_DIR", &dir)
