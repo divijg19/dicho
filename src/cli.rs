@@ -187,8 +187,8 @@ pub enum Command {
         #[arg(long, value_enum, default_value_t = Direction::EnEs)]
         direction: Direction,
         /// Activity mix for a mixed session
-        #[arg(long, value_enum, default_value_t = LessonTheme::Daily)]
-        theme: LessonTheme,
+        #[arg(long, value_enum)]
+        theme: Option<LessonTheme>,
     },
     /// Show today's entry without a prompt
     #[command(visible_alias = "repeat")]

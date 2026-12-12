@@ -16,19 +16,29 @@ pub(super) fn encounter(
 ) -> Result<()> {
     let date = daily::today()?;
     let daily_entry = daily::daily(entries, &date);
-    let mut rotation = daily_state::Rotation::load(source)?;
-    let count = rotation.advance(&date);
-    if count == 1 && !after_lesson {
-        display::print_entry(terminal, daily_entry, "Daily Spanish")?;
-        history::record_daily_if_new(&date, &daily_entry.id)?;
-        rotation.remember(&daily_entry.id);
-    } else {
-        let chosen =
-            daily::rotating_excluding(entries, &date, count, rotation.recent(), &daily_entry.id);
-        display::print_entry(terminal, chosen, "Spanish encounter")?;
+    let (chosen, is_daily) = {
+        let mut rotation = daily_state::Rotation::load(source)?;
+        let count = rotation.advance(&date);
+        let is_daily = count == 1 && !after_lesson;
+        let chosen = if is_daily {
+            daily_entry
+        } else {
+            daily::rotating_excluding(entries, &date, count, rotation.recent(), &daily_entry.id)
+        };
         rotation.remember(&chosen.id);
+        rotation.save()?;
+        (chosen, is_daily)
+    };
+    let heading = if is_daily {
+        "Daily Spanish"
+    } else {
+        "Spanish encounter"
+    };
+    display::print_entry(terminal, chosen, heading)?;
+    if is_daily {
+        history::record_daily_if_new(&date, &chosen.id)?;
     }
-    rotation.save()
+    Ok(())
 }
 
 pub(super) fn run(command: Command, entries: &[Entry], terminal: &mut io::Terminal) -> Result<()> {

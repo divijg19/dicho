@@ -24,7 +24,7 @@ pub(super) struct Options {
     /// Whether an entry or deck was requested explicitly.
     pub explicit_pool: bool,
     /// Activity mix for a mixed session.
-    pub theme: LessonTheme,
+    pub theme: Option<LessonTheme>,
 }
 
 pub(super) fn run(
@@ -47,8 +47,14 @@ pub(super) fn run(
     let date = daily::today()?;
     if practice {
         let entry = daily::daily(pool, &date);
-        let plan = plan_for(requested_mode.or(default_mode), &date, source, entry, theme)?;
-        if run_practice(&plan, entry, entries, &date, direction, terminal)? == plan.len() {
+        let plan = plan_for(
+            requested_mode.or(default_mode),
+            &date,
+            source,
+            entry,
+            theme.unwrap_or_default(),
+        )?;
+        if run_practice(&plan, entry, entries, pool, &date, direction, terminal)? == plan.len() {
             terminal.line("Practice complete.")?;
         }
         return Ok(());
@@ -85,7 +91,15 @@ pub(super) fn run(
     while lesson.position() < plan.len() {
         let index = lesson.position();
         show_activity(index, plan.len(), plan[index], terminal)?;
-        match play(plan[index], entry, entries, &date, direction, terminal)? {
+        match play(
+            plan[index],
+            entry,
+            entries,
+            pool,
+            &date,
+            direction,
+            terminal,
+        )? {
             Some(outcome) => {
                 lesson = store.record(&lesson, outcome)?;
                 terminal.blank()?;
@@ -106,7 +120,7 @@ pub(super) fn run(
                 activity.name()
             ))?;
             terminal.blank()?;
-            if play(*activity, entry, entries, &date, direction, terminal)?.is_none() {
+            if play(*activity, entry, entries, pool, &date, direction, terminal)?.is_none() {
                 return incomplete(&lesson, &plan, terminal);
             }
             terminal.blank()?;
@@ -136,13 +150,14 @@ fn run_practice(
     plan: &[LessonMode],
     entry: &Entry,
     entries: &[Entry],
+    pool: &[Entry],
     date: &str,
     direction: Direction,
     terminal: &mut Terminal,
 ) -> Result<usize> {
     for (index, activity) in plan.iter().enumerate() {
         show_activity(index, plan.len(), *activity, terminal)?;
-        if play(*activity, entry, entries, date, direction, terminal)?.is_none() {
+        if play(*activity, entry, entries, pool, date, direction, terminal)?.is_none() {
             return Ok(index);
         }
         terminal.blank()?;
@@ -202,6 +217,7 @@ fn play(
     mode: LessonMode,
     entry: &Entry,
     entries: &[Entry],
+    pool: &[Entry],
     date: &str,
     direction: Direction,
     terminal: &mut Terminal,
@@ -212,7 +228,7 @@ fn play(
         LessonMode::Vocabulary => Ok(vocabulary(entry, terminal)?.then_some(Outcome::Done)),
         LessonMode::Choice => choice(entry, entries, date, terminal),
         LessonMode::Cloze => cloze(entry, date, direction, terminal),
-        LessonMode::Matching => matching(entry, entries, date, terminal),
+        LessonMode::Matching => matching(entry, pool, date, terminal),
         LessonMode::Order => order(entry, date, terminal),
         LessonMode::Guess => guess(entry, terminal),
         LessonMode::Mixed => unreachable!("mixed lessons run a plan of activities"),
@@ -280,16 +296,7 @@ fn choice(
     date: &str,
     terminal: &mut Terminal,
 ) -> Result<Option<Outcome>> {
-    let mut options = vec![entry];
-    let mut seen = HashSet::from([translation_key(&entry.en)]);
-    options.extend(
-        entries
-            .iter()
-            .filter(|candidate| {
-                candidate.id != entry.id && seen.insert(translation_key(&candidate.en))
-            })
-            .take(2),
-    );
+    let mut options = choice_options(entry, entries, date);
     if options.len() == 1 {
         terminal.line(
             "No distinct translation choices in this collection. Starting a read activity.",
@@ -343,6 +350,22 @@ fn choice(
         }));
     }
     Ok(None)
+}
+
+/// The reference followed by up to two distinct alternatives.
+fn choice_options<'a>(entry: &'a Entry, entries: &'a [Entry], date: &str) -> Vec<&'a Entry> {
+    let mut options = vec![entry];
+    let mut seen = HashSet::from([translation_key(&entry.en)]);
+    let start = id::fnv1a(&format!("{date}:{}:options", entry.id)) as usize % entries.len();
+    options.extend(
+        (0..entries.len())
+            .map(|offset| &entries[(start + offset) % entries.len()])
+            .filter(|candidate| {
+                candidate.id != entry.id && seen.insert(translation_key(&candidate.en))
+            })
+            .take(2),
+    );
+    options
 }
 
 fn translation_key(text: &str) -> String {
@@ -504,7 +527,7 @@ fn hint(term: &str, level: usize) -> String {
         _ => {
             let revealed: String = characters
                 .iter()
-                .take(characters.len().saturating_sub(2))
+                .take(characters.len().saturating_sub(2).max(1))
                 .collect();
             format!("It begins with '{revealed}'.")
         }
@@ -974,6 +997,35 @@ mod tests {
         assert_eq!(hint("casa", 1), "Starts with 'c' and has 4 characters.");
         assert_eq!(hint("casa", 2), "Pattern: c__a");
         assert_eq!(hint("casa", 3), "It begins with 'ca'.");
+        assert_eq!(hint("a", 3), "It begins with 'a'.");
+        assert_eq!(hint("ab", 3), "It begins with 'a'.");
+    }
+
+    #[test]
+    fn choice_alternatives_vary_with_the_date() {
+        let entries: Vec<_> = content::load()
+            .expect("embedded content")
+            .into_iter()
+            .take(10)
+            .collect();
+        let entry = &entries[0];
+        let alternatives: HashSet<String> = (1..=20)
+            .flat_map(|day| {
+                choice_options(entry, &entries, &format!("2026-12-{day:02}"))
+                    .into_iter()
+                    .skip(1)
+                    .map(|option| option.id.clone())
+                    .collect::<Vec<_>>()
+            })
+            .collect();
+        assert!(alternatives.len() > 2, "{alternatives:?}");
+        let ids = |date: &str| -> Vec<String> {
+            choice_options(entry, &entries, date)
+                .into_iter()
+                .map(|option| option.id.clone())
+                .collect()
+        };
+        assert_eq!(ids("2026-12-01"), ids("2026-12-01"));
     }
 
     #[test]

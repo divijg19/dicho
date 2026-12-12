@@ -39,7 +39,7 @@ pub fn run(
                     default_mode,
                     direction: crate::cli::Direction::EnEs,
                     explicit_pool: false,
-                    theme: crate::lesson_state::LessonTheme::Daily,
+                    theme: None,
                 },
             )
         }

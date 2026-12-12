@@ -245,4 +245,11 @@
 - Add `--theme daily|words|writing|reading`, each with its own activity mix.
 - Keep `--mode` as a focused override and show the theme in lesson status.
 
+## v0.5.17: Hardened lesson and state loops
+
+- Require a finished plan and resolved replay before a lesson is marked complete.
+- Report theme conflicts with the saved theme, and keep matching pairs within the lesson pool.
+- Vary choice alternatives by date and reveal at least one letter in short-word hints.
+- Lock history writes and release the rotation lock before rendering.
+
 Version milestones are tracked here until tagging begins at v0.3.x.
