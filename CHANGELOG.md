@@ -259,4 +259,9 @@
 - Add `dicho config` to show resolved paths and current settings.
 - Group lesson modes by theme in `--mode` help and README examples.
 
+## v0.5.19: Lesson module cleanup
+
+- Split lesson orchestration and each activity into focused modules.
+- Share activity framing and one locked lesson-state update helper.
+
 Version milestones are tracked here until tagging begins at v0.3.x.
