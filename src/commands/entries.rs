@@ -104,12 +104,14 @@ pub(super) fn run(command: Command, entries: &[Entry], terminal: &mut io::Termin
             find_entry(entries, &id)?;
             let store = storage::Store::new(storage::Store::default_path()?);
             let mut ids = store.load()?;
-            if !ids.contains(&id) {
+            if ids.contains(&id) {
+                terminal.line(&format!("Already saved {id}."))?;
+            } else {
                 ids.push(id.clone());
                 store.save(&ids)?;
                 history::append(history::EventKind::Save, &id)?;
+                terminal.line(&format!("Saved {id}"))?;
             }
-            terminal.line(&format!("Saved {id}"))?;
         }
         Command::Saved => {
             let store = storage::Store::new(storage::Store::default_path()?);
@@ -128,7 +130,8 @@ pub(super) fn run(command: Command, entries: &[Entry], terminal: &mut io::Termin
         Command::History { .. }
         | Command::Unsave { .. }
         | Command::Lesson { .. }
-        | Command::Vocab { .. } => {
+        | Command::Vocab { .. }
+        | Command::Config => {
             unreachable!("command is handled separately by the dispatcher")
         }
     }
@@ -143,6 +146,8 @@ pub(super) fn unsave(id: &str, terminal: &mut io::Terminal) -> Result<()> {
         store.save(&ids)?;
         history::append(history::EventKind::Unsave, id)?;
         terminal.line(&format!("Removed {id}"))?;
+    } else {
+        terminal.line(&format!("No saved entry with id '{id}'."))?;
     }
     Ok(())
 }

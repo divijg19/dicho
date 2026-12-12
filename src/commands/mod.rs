@@ -94,6 +94,7 @@ pub fn run(
             };
             vocabulary::run(command, &entries, terminal)
         }
+        Some(Command::Config) => show_config(terminal),
         Some(Command::History { limit }) => entries::show_history(limit, terminal),
         Some(Command::Unsave { id }) => entries::unsave(&id, terminal),
         Some(command) => entries::run(command, &load()?, terminal),
@@ -134,6 +135,33 @@ fn lesson_entries(
         });
     }
     Ok(found)
+}
+
+fn show_config(terminal: &mut Terminal) -> Result<()> {
+    let path = crate::config::Config::path()?;
+    let config = crate::config::Config::from_path(&path)?;
+    let created = if path.exists() { "" } else { " (not created)" };
+    terminal.line(&format!("Config: {}{created}", path.display()))?;
+    terminal.line(&format!(
+        "Data:   {}",
+        storage::Store::data_dir()?.display()
+    ))?;
+    terminal.line(&format!("Color:  {}", config.color.name()))?;
+    terminal.line(&format!(
+        "Source: {}",
+        config
+            .source
+            .as_ref()
+            .map(|path| path.display().to_string())
+            .unwrap_or_else(|| "embedded".to_owned())
+    ))?;
+    terminal.line(&format!(
+        "Lesson mode: {}",
+        config
+            .lesson_mode
+            .map(|mode| mode.name())
+            .unwrap_or("read (default)")
+    ))
 }
 
 fn find_entry<'a>(entries: &'a [Entry], id: &str) -> Result<&'a Entry> {

@@ -90,7 +90,7 @@ pub(super) fn run(
     let plan = lesson.plan();
     while lesson.position() < plan.len() {
         let index = lesson.position();
-        show_activity(index, plan.len(), plan[index], terminal)?;
+        show_activity(index, plan.len(), terminal)?;
         match play(
             plan[index],
             entry,
@@ -156,7 +156,7 @@ fn run_practice(
     terminal: &mut Terminal,
 ) -> Result<usize> {
     for (index, activity) in plan.iter().enumerate() {
-        show_activity(index, plan.len(), *activity, terminal)?;
+        show_activity(index, plan.len(), terminal)?;
         if play(*activity, entry, entries, pool, date, direction, terminal)?.is_none() {
             return Ok(index);
         }
@@ -165,19 +165,12 @@ fn run_practice(
     Ok(plan.len())
 }
 
-fn show_activity(
-    index: usize,
-    total: usize,
-    activity: LessonMode,
-    terminal: &mut Terminal,
-) -> Result<()> {
-    terminal.heading(&format!(
-        "Activity {}/{}: {}",
-        index + 1,
-        total,
-        activity.name()
-    ))?;
-    terminal.blank()
+fn show_activity(index: usize, total: usize, terminal: &mut Terminal) -> Result<()> {
+    if total > 1 {
+        terminal.line(&format!("Activity {}/{}", index + 1, total))?;
+        terminal.blank()?;
+    }
+    Ok(())
 }
 
 fn incomplete(lesson: &Lesson, plan: &[LessonMode], terminal: &mut Terminal) -> Result<()> {
@@ -881,7 +874,7 @@ fn vocabulary(entry: &Entry, terminal: &mut Terminal) -> Result<bool> {
     if nonblank_answer(terminal, "What does the term mean in English? (q to quit):")?.is_none() {
         return Ok(false);
     }
-    terminal.line(&format!("Reference meaning: {}", featured.meaning))?;
+    terminal.line(&format!("Reference: {}", featured.meaning))?;
     Ok(true)
 }
 

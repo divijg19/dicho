@@ -252,4 +252,11 @@
 - Vary choice alternatives by date and reveal at least one letter in short-word hints.
 - Lock history writes and release the rotation lock before rendering.
 
+## v0.5.18: CLI feedback and command edges
+
+- Show one compact progress line per session activity instead of a duplicated activity heading.
+- Report no-op and unknown-identifier outcomes for saved entries and vocabulary instead of staying silent.
+- Add `dicho config` to show resolved paths and current settings.
+- Group lesson modes by theme in `--mode` help and README examples.
+
 Version milestones are tracked here until tagging begins at v0.3.x.

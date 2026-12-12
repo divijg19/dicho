@@ -130,9 +130,7 @@ fn vocabulary_restarts_without_revealing_the_gloss_or_changing_personal_vocabula
         .write_stdin(format!("{answer}\n"))
         .assert()
         .success()
-        .stdout(predicate::str::contains(
-            "Reference meaning: short group of words",
-        ))
+        .stdout(predicate::str::contains("Reference: short group of words"))
         .stdout(predicate::str::contains("Lesson complete."));
     let state = fs::read_to_string(dir.join("lessons.json")).expect("saved lesson");
     assert!(!state.contains(answer));
@@ -412,7 +410,7 @@ fn interrupted_session_resumes_at_the_next_activity() {
         .write_stdin("\nq\n")
         .assert()
         .success()
-        .stdout(predicate::str::contains("Activity 1/3: read"))
+        .stdout(predicate::str::contains("Activity 1/3"))
         .stdout(predicate::str::contains("Activity 2/3"))
         .stdout(predicate::str::contains(
             "Lesson left incomplete. 1/3 activities finished. Run 'dicho lesson' to resume.",
@@ -788,7 +786,7 @@ fn themes_choose_the_activity_mix_and_status_names_them() {
         .write_stdin("q\n")
         .assert()
         .success()
-        .stdout(predicate::str::contains("Activity 1/3: vocabulary"));
+        .stdout(predicate::str::contains("Activity 1/3"));
     command()
         .args(["lesson", "--status"])
         .assert()
@@ -806,7 +804,7 @@ fn themes_choose_the_activity_mix_and_status_names_them() {
         .write_stdin("q\n")
         .assert()
         .success()
-        .stdout(predicate::str::contains("Activity 1/1: recall"));
+        .stdout(predicate::str::contains("Daily Spanish recall"));
     fs::remove_dir_all(dir).ok();
 }
 
